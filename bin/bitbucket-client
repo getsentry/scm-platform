@@ -53,7 +53,6 @@ Commands:
     mark-pull-request-as-draft <id>
     update-pull-request <id> [--title <title>] [--body <body>] [--state open|closed] [--base <branch>]
     request-review <id> <reviewer_uuid> [<reviewer_uuid> ...]
-    get-pull-request-comments <pr_id>
     get-pull-request-comments <pr_id> [--cursor <cursor>] [--per-page <n>]
     create-pull-request-comment <pr_id> <body>
     get-pull-request-review-threads <pr_id>
