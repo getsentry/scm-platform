@@ -125,7 +125,6 @@ PNG_BASE64 = base64.b64encode(PNG).decode()
 MAIN_SHA = "a682892aa0f4502ef7a242f75d72d0b41eaa27b9"
 
 FEATURE_SHA = "1c0671c60997ab4bd70884bf9f3bd0c41d7043f1"
-COMMIT = "a682892aa0f4502ef7a242f75d72d0b41eaa27b9"
 
 
 def recorded(name: str) -> requests.Response:
@@ -669,6 +668,17 @@ class TestCompareCommits:
 
         files = len(recorded("diffstat_page_1").json()["values"]) + len(recorded("diffstat").json()["values"])
         assert len(result["data"]["diff"]) == files
+
+    def test_cursor_keeps_page_size(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.side_effect = [
+            recorded("compare_commits"),
+            recorded("compare_diff"),
+            recorded("compare_diffstat"),
+        ]
+
+        provider.compare_commits(BRANCH_SHA, HEAD_SHA, pagination={"cursor": "2"})
+
+        assert client.request.call_args_list[0].kwargs["params"]["pagelen"] == "100"
 
     def test_include_behind_with_pagination(self, provider: BitbucketProvider) -> None:
         with pytest.raises(ResourceBadRequest):
@@ -1403,12 +1413,12 @@ class TestGetGitCommit:
     def test_names_tree_by_commit(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
         client.request.return_value = recorded("git_commit")
 
-        result = provider.get_git_commit(COMMIT)
+        result = provider.get_git_commit(MAIN_SHA)
 
-        assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}/commit/{COMMIT}"
+        assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}/commit/{MAIN_SHA}"
         assert result["data"] == {
-            "sha": COMMIT,
-            "tree": {"sha": COMMIT},
+            "sha": MAIN_SHA,
+            "tree": {"sha": MAIN_SHA},
             "message": "Add pull request template\n",
         }
 
@@ -1417,9 +1427,9 @@ class TestGetTree:
     def test_recursive_page(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
         client.request.return_value = recorded("src_recursive_page_1")
 
-        result = provider.get_tree(COMMIT, pagination={"cursor": "1", "per_page": 5})
+        result = provider.get_tree(MAIN_SHA, pagination={"cursor": "1", "per_page": 5})
 
-        assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}/src/{COMMIT}/"
+        assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}/src/{MAIN_SHA}/"
         assert request_kwargs(client)["params"]["max_depth"] == str(2**31 - 1)
         assert request_kwargs(client)["params"]["pagelen"] == "5"
         assert request_kwargs(client)["params"]["fields"] == (
@@ -1427,15 +1437,15 @@ class TestGetTree:
         )
         assert result["meta"]["next_cursor"] == "rXtr"
         assert result["data"]["truncated"] is True
-        assert result["data"]["sha"] == COMMIT
+        assert result["data"]["sha"] == MAIN_SHA
         assert result["data"]["tree"][:3] == [
-            {"path": "src", "mode": "040000", "type": "tree", "sha": f"{COMMIT}:src", "size": None},
-            {"path": "tests", "mode": "040000", "type": "tree", "sha": f"{COMMIT}:tests", "size": None},
+            {"path": "src", "mode": "040000", "type": "tree", "sha": f"{MAIN_SHA}:src", "size": None},
+            {"path": "tests", "mode": "040000", "type": "tree", "sha": f"{MAIN_SHA}:tests", "size": None},
             {
                 "path": "PULL_REQUEST_TEMPLATE.md",
                 "mode": "100644",
                 "type": "blob",
-                "sha": f"{COMMIT}:PULL_REQUEST_TEMPLATE.md",
+                "sha": f"{MAIN_SHA}:PULL_REQUEST_TEMPLATE.md",
                 "size": 25,
             },
         ]
@@ -1444,7 +1454,7 @@ class TestGetTree:
         # Bitbucket's cursor names a page of a given size, so a later page must ask for the same size.
         client.request.return_value = recorded("src_recursive_page_2")
 
-        provider.get_tree(COMMIT, pagination={"cursor": "ByUK"})
+        provider.get_tree(MAIN_SHA, pagination={"cursor": "ByUK"})
 
         assert request_kwargs(client)["params"]["pagelen"] == "100"
         assert request_kwargs(client)["params"]["page"] == "ByUK"
@@ -1452,7 +1462,7 @@ class TestGetTree:
     def test_not_recursive(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
         client.request.return_value = recorded("src_special")
 
-        provider.get_tree(COMMIT, recursive=False)
+        provider.get_tree(MAIN_SHA, recursive=False)
 
         assert "max_depth" not in request_kwargs(client)["params"]
         assert request_kwargs(client)["params"]["pagelen"] == "100"
@@ -1463,14 +1473,14 @@ class TestGetTree:
     ) -> None:
         client.request.return_value = recorded("src_subdirectory")
 
-        result = provider.get_tree(f"{COMMIT}:{path}")
+        result = provider.get_tree(f"{MAIN_SHA}:{path}")
 
-        assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}/src/{COMMIT}/src/"
+        assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}/src/{MAIN_SHA}/src/"
         assert result["data"]["truncated"] is False
         assert [(e["path"], e["sha"]) for e in result["data"]["tree"]] == [
-            ("test_app", f"{COMMIT}:src/test_app"),
-            ("test_app/__init__.py", f"{COMMIT}:src/test_app/__init__.py"),
-            ("test_app/math.py", f"{COMMIT}:src/test_app/math.py"),
+            ("test_app", f"{MAIN_SHA}:src/test_app"),
+            ("test_app/__init__.py", f"{MAIN_SHA}:src/test_app/__init__.py"),
+            ("test_app/math.py", f"{MAIN_SHA}:src/test_app/math.py"),
         ]
 
     def test_entry_modes(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
@@ -1485,15 +1495,15 @@ class TestGetTree:
         ]
 
     def test_null_attributes_is_a_regular_file(self) -> None:
-        raw = {"path": "a.py", "type": "commit_file", "size": 1, "attributes": None, "commit": {"hash": COMMIT}}
+        raw = {"path": "a.py", "type": "commit_file", "size": 1, "attributes": None, "commit": {"hash": MAIN_SHA}}
         assert map_tree_entry(raw, "")["mode"] == "100644"
 
     def test_quotes_path(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
         client.request.return_value = recorded("src_subdirectory")
 
-        provider.get_tree(f"{COMMIT}:a dir")
+        provider.get_tree(f"{MAIN_SHA}:a dir")
 
-        assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}/src/{COMMIT}/a%20dir/"
+        assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}/src/{MAIN_SHA}/a%20dir/"
 
     def test_resolves_ref_with_slash(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
         client.request.side_effect = [recorded("commits_branch_head"), recorded("src_subdirectory")]
@@ -1503,7 +1513,7 @@ class TestGetTree:
         paths = [call.kwargs["path"] for call in client.request.call_args_list]
         assert paths == [
             f"/2.0/repositories/{REPO}/commits/feature/x",
-            f"/2.0/repositories/{REPO}/src/{COMMIT}/src/",
+            f"/2.0/repositories/{REPO}/src/{MAIN_SHA}/src/",
         ]
         assert result["data"]["sha"] == "feature/x:src"
 
@@ -1515,11 +1525,11 @@ class TestGetTree:
         client.request.return_value = response
 
         with pytest.raises(PathIsNotDirectory):
-            provider.get_tree(f"{COMMIT}:run.sh")
+            provider.get_tree(f"{MAIN_SHA}:run.sh")
 
     def test_dot_segments_raise(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
         with pytest.raises(ResourceBadRequest):
-            provider.get_tree(f"{COMMIT}:../../../other-repo/src/HEAD/docs")
+            provider.get_tree(f"{MAIN_SHA}:../../../other-repo/src/HEAD/docs")
         client.request.assert_not_called()
 
 
@@ -1527,7 +1537,7 @@ class TestGetFullTree:
     def test_walks_every_page(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
         client.request.side_effect = [recorded("src_recursive_page_1"), recorded("src_recursive_page_2")]
 
-        result = provider.get_full_tree(COMMIT)
+        result = provider.get_full_tree(MAIN_SHA)
 
         pages = [call.kwargs["params"] for call in client.request.call_args_list]
         assert "page" not in pages[0]
@@ -1556,8 +1566,8 @@ class TestGetFullTree:
         paths = [call.kwargs["path"] for call in client.request.call_args_list]
         assert paths == [
             f"/2.0/repositories/{REPO}/commits/feature/x",
-            f"/2.0/repositories/{REPO}/src/{COMMIT}/",
-            f"/2.0/repositories/{REPO}/src/{COMMIT}/",
+            f"/2.0/repositories/{REPO}/src/{MAIN_SHA}/",
+            f"/2.0/repositories/{REPO}/src/{MAIN_SHA}/",
         ]
         assert result["data"]["sha"] == "feature/x"
         assert len(result["data"]["tree"]) == 8
