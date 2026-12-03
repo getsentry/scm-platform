@@ -29,8 +29,10 @@ from scm.types import (
     GitCommitTree,
     GitRef,
     GitRemote,
+    GitRepository,
     GitTree,
     InputTreeEntry,
+    InstallationProvider,
     Issue,
     IssueState,
     Label,
@@ -1978,6 +1980,59 @@ class BaseTestProvider(Provider):
             data=_make_review_comment_data(raw),
             type="github",
             raw={"headers": None, "data": raw},
+            meta={},
+        )
+
+
+class BaseTestInstallationProvider(InstallationProvider):
+    organization_id: int
+
+    def request(
+        self, method, path, headers=None, data=None, params=None, allow_redirects=None, stream=None, raw_response=True
+    ):  # type: ignore[override]
+        raise NotImplementedError("BaseTestInstallationProvider does not support request")
+
+    def list_repositories(
+        self,
+        pagination: PaginationParams | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> PaginatedActionResult[list[GitRepository]]:
+        repository = self.get_repository_by_name("test-org/test-repo")
+        return PaginatedActionResult(
+            data=[repository["data"]],
+            type="github",
+            raw={"data": [repository["raw"]["data"]], "headers": None},
+            meta={"next_cursor": None},
+        )
+
+    def search_repositories(
+        self,
+        query: str,
+        pagination: PaginationParams | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> PaginatedActionResult[list[GitRepository]]:
+        result = self.list_repositories(pagination, request_options)
+        result["data"] = [repo for repo in result["data"] if query in repo["full_name"]]
+        return result
+
+    def get_repository_by_name(
+        self,
+        full_name: str,
+        request_options: RequestOptions | None = None,
+    ) -> ActionResult[GitRepository]:
+        raw = {**make_github_repository(), "full_name": full_name}
+        return ActionResult(
+            data=GitRepository(
+                full_name=full_name,
+                default_branch=raw["default_branch"],
+                clone_url=raw["clone_url"],
+                private=raw["private"],
+                size=raw["size"],
+                description=raw["description"],
+                topics=raw["topics"],
+            ),
+            type="github",
+            raw={"data": raw, "headers": None},
             meta={},
         )
 

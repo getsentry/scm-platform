@@ -1117,6 +1117,8 @@ class TestRpcIntegration:
             {case[0] for case in ACTION_TEST_CASES}
             | {case[0] for case in MULTI_CALL_ACTION_TEST_CASES}
             | {case[0] for case in LOCAL_ACTION_TEST_CASES}
+            # Installation clients aren't served over RPC. test_manager covers these.
+            | {"get_repository_by_name", "search_repositories"}
         )
         all_action_fns = {
             name for name, obj in inspect.getmembers(actions, inspect.isfunction) if not name.startswith("_")
