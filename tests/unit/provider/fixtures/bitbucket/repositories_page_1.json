@@ -1,0 +1,264 @@
+{
+  "body": {
+    "next": "https://api.bitbucket.org/2.0/repositories/test-workspace?pagelen=2&page=2",
+    "page": 1,
+    "pagelen": 2,
+    "size": 3,
+    "values": [
+      {
+        "created_on": "2026-11-04T20:32:21.572610+00:00",
+        "description": "",
+        "enforced_signed_commits": false,
+        "fork_policy": "allow_forks",
+        "full_name": "test-workspace/other-repo",
+        "is_private": true,
+        "language": "",
+        "links": {
+          "avatar": {
+            "href": "https://bytebucket.org/ravatar/%7B4cb5359c-5ba7-4f41-9c8a-b1b1537d256f%7D?ts=default"
+          },
+          "branches": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo/refs/branches"
+          },
+          "clone": [
+            {
+              "href": "https://test-user@bitbucket.org/test-workspace/other-repo.git",
+              "name": "https"
+            },
+            {
+              "href": "git@ssh.bitbucket.org:test-workspace/other-repo.git",
+              "name": "ssh"
+            }
+          ],
+          "commits": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo/commits"
+          },
+          "downloads": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo/downloads"
+          },
+          "forks": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo/forks"
+          },
+          "hooks": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo/hooks"
+          },
+          "html": {
+            "href": "https://bitbucket.org/test-workspace/other-repo"
+          },
+          "pullrequests": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo/pullrequests"
+          },
+          "self": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo"
+          },
+          "source": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo/src"
+          },
+          "tags": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo/refs/tags"
+          },
+          "watchers": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/other-repo/watchers"
+          }
+        },
+        "mainbranch": {
+          "name": "main",
+          "type": "branch"
+        },
+        "name": "other-repo",
+        "override_settings": {
+          "branching_model": true,
+          "default_merge_strategy": true
+        },
+        "owner": {
+          "display_name": "test-workspace",
+          "links": {
+            "avatar": {
+              "href": "https://bitbucket.org/account/test-workspace/avatar/"
+            },
+            "html": {
+              "href": "https://bitbucket.org/%7B3888cc5d-f967-4219-bd25-0814dbfad869%7D/"
+            },
+            "self": {
+              "href": "https://api.bitbucket.org/2.0/workspaces/%7B3888cc5d-f967-4219-bd25-0814dbfad869%7D"
+            }
+          },
+          "type": "team",
+          "username": "test-workspace",
+          "uuid": "{3888cc5d-f967-4219-bd25-0814dbfad869}"
+        },
+        "parent": null,
+        "project": {
+          "key": "PROJ",
+          "links": {
+            "avatar": {
+              "href": "https://bitbucket.org/test-workspace/workspace/projects/PROJ/avatar/32?ts=1793824340"
+            },
+            "html": {
+              "href": "https://bitbucket.org/test-workspace/workspace/projects/PROJ"
+            },
+            "self": {
+              "href": "https://api.bitbucket.org/2.0/workspaces/test-workspace/projects/PROJ"
+            }
+          },
+          "name": "Untitled project",
+          "type": "project",
+          "uuid": "{b0b0a394-e56c-4f5e-9423-bb3306dce0f5}"
+        },
+        "scm": "git",
+        "size": 53979909,
+        "slug": "other-repo",
+        "type": "repository",
+        "updated_on": "2026-11-25T00:33:58.860628+00:00",
+        "uuid": "{4cb5359c-5ba7-4f41-9c8a-b1b1537d256f}",
+        "website": null,
+        "workspace": {
+          "links": {
+            "avatar": {
+              "href": "https://bitbucket.org/workspaces/test-workspace/avatar/?ts=1793822351"
+            },
+            "html": {
+              "href": "https://bitbucket.org/test-workspace/"
+            },
+            "self": {
+              "href": "https://api.bitbucket.org/2.0/workspaces/test-workspace"
+            }
+          },
+          "name": "test-workspace",
+          "slug": "test-workspace",
+          "type": "workspace",
+          "uuid": "{3888cc5d-f967-4219-bd25-0814dbfad869}"
+        }
+      },
+      {
+        "created_on": "2026-11-04T20:32:29.039017+00:00",
+        "description": "",
+        "enforced_signed_commits": false,
+        "fork_policy": "allow_forks",
+        "full_name": "test-workspace/another-repo",
+        "is_private": true,
+        "language": "",
+        "links": {
+          "avatar": {
+            "href": "https://bytebucket.org/ravatar/%7B2fa70e94-005c-477d-9df8-98584c8c5f58%7D?ts=default"
+          },
+          "branches": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo/refs/branches"
+          },
+          "clone": [
+            {
+              "href": "https://test-user@bitbucket.org/test-workspace/another-repo.git",
+              "name": "https"
+            },
+            {
+              "href": "git@ssh.bitbucket.org:test-workspace/another-repo.git",
+              "name": "ssh"
+            }
+          ],
+          "commits": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo/commits"
+          },
+          "downloads": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo/downloads"
+          },
+          "forks": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo/forks"
+          },
+          "hooks": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo/hooks"
+          },
+          "html": {
+            "href": "https://bitbucket.org/test-workspace/another-repo"
+          },
+          "pullrequests": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo/pullrequests"
+          },
+          "self": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo"
+          },
+          "source": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo/src"
+          },
+          "tags": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo/refs/tags"
+          },
+          "watchers": {
+            "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/another-repo/watchers"
+          }
+        },
+        "mainbranch": {
+          "name": "main",
+          "type": "branch"
+        },
+        "name": "another-repo",
+        "override_settings": {
+          "branching_model": true,
+          "default_merge_strategy": true
+        },
+        "owner": {
+          "display_name": "test-workspace",
+          "links": {
+            "avatar": {
+              "href": "https://bitbucket.org/account/test-workspace/avatar/"
+            },
+            "html": {
+              "href": "https://bitbucket.org/%7B3888cc5d-f967-4219-bd25-0814dbfad869%7D/"
+            },
+            "self": {
+              "href": "https://api.bitbucket.org/2.0/workspaces/%7B3888cc5d-f967-4219-bd25-0814dbfad869%7D"
+            }
+          },
+          "type": "team",
+          "username": "test-workspace",
+          "uuid": "{3888cc5d-f967-4219-bd25-0814dbfad869}"
+        },
+        "parent": null,
+        "project": {
+          "key": "PROJ",
+          "links": {
+            "avatar": {
+              "href": "https://bitbucket.org/test-workspace/workspace/projects/PROJ/avatar/32?ts=1793824340"
+            },
+            "html": {
+              "href": "https://bitbucket.org/test-workspace/workspace/projects/PROJ"
+            },
+            "self": {
+              "href": "https://api.bitbucket.org/2.0/workspaces/test-workspace/projects/PROJ"
+            }
+          },
+          "name": "Untitled project",
+          "type": "project",
+          "uuid": "{b0b0a394-e56c-4f5e-9423-bb3306dce0f5}"
+        },
+        "scm": "git",
+        "size": 237050346,
+        "slug": "another-repo",
+        "type": "repository",
+        "updated_on": "2026-11-04T20:41:47.037229+00:00",
+        "uuid": "{2fa70e94-005c-477d-9df8-98584c8c5f58}",
+        "website": null,
+        "workspace": {
+          "links": {
+            "avatar": {
+              "href": "https://bitbucket.org/workspaces/test-workspace/avatar/?ts=1793822351"
+            },
+            "html": {
+              "href": "https://bitbucket.org/test-workspace/"
+            },
+            "self": {
+              "href": "https://api.bitbucket.org/2.0/workspaces/test-workspace"
+            }
+          },
+          "name": "test-workspace",
+          "slug": "test-workspace",
+          "type": "workspace",
+          "uuid": "{3888cc5d-f967-4219-bd25-0814dbfad869}"
+        }
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json; charset=utf-8"
+  },
+  "status": 200
+}
