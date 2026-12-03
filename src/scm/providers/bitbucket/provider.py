@@ -870,7 +870,7 @@ class BitbucketProvider:
         title: str | None = None,
         body: str | None = None,
         state: PullRequestState | None = None,
-        base: str | None = None,
+        base: BranchName | None = None,
     ) -> ActionResult[PullRequest]:
         data: dict[str, Any] = {}
         if title is not None:

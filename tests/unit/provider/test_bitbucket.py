@@ -1748,10 +1748,11 @@ class TestUpdatePullRequest:
         assert client.request.call_count == 2
         assert result["data"]["state"] == "closed"
 
+    @pytest.mark.parametrize("fixture", ["pull_request_declined", "pull_request_merged"])
     def test_close_closed_pull_request_sends_nothing(
-        self, provider: BitbucketProvider, client: unittest.mock.MagicMock
+        self, provider: BitbucketProvider, client: unittest.mock.MagicMock, fixture: str
     ) -> None:
-        client.request.return_value = recorded("pull_request_declined")
+        client.request.return_value = recorded(fixture)
 
         result = provider.update_pull_request("5", state="closed")
 
