@@ -17,6 +17,7 @@ Commands:
     get-app-installation
     get-git-remote
     get-directory-contents <path> [--ref <ref>]
+    file-exists <path> --ref <ref>
     get-file-content <path> --ref <ref>
     get-readme --ref <ref>
     get-pull-request-template --ref <ref>
@@ -80,6 +81,7 @@ from scm.types import (
     CreatePullRequestProtocol,
     DeleteBranchProtocol,
     DeleteCommitAction,
+    FileExistsProtocol,
     GetAppInstallationProtocol,
     GetAuthenticatedActorProtocol,
     GetBranchProtocol,
@@ -172,6 +174,10 @@ def main():
     sub.add_parser("get-repository")
     sub.add_parser("get-app-installation")
     sub.add_parser("get-git-remote")
+
+    p = sub.add_parser("file-exists")
+    p.add_argument("path")
+    p.add_argument("--ref", required=True)
 
     p = sub.add_parser("get-file-content")
     p.add_argument("path")
@@ -340,6 +346,10 @@ def main():
     elif args.command == "get-git-remote":
         assert isinstance(scm, GetGitRemoteProtocol)
         dump(scm.get_git_remote())
+
+    elif args.command == "file-exists":
+        assert isinstance(scm, FileExistsProtocol)
+        dump(scm.file_exists(args.path, ref=args.ref))
 
     elif args.command == "get-file-content":
         assert isinstance(scm, GetFileContentProtocol)

@@ -61,6 +61,7 @@ from scm.types import (
     DownloadArchiveProtocol,
     DownloadWorkflowJobLogProtocol,
     FileContent,
+    FileExistsProtocol,
     GetAppInstallationProtocol,
     GetArchiveLinkProtocol,
     GetAuthenticatedActorProtocol,
@@ -538,6 +539,16 @@ def get_git_remote(scm: GetGitRemoteProtocol) -> GitRemote:
 def create_git_blob(scm: CreateGitBlobProtocol, content: str, encoding: str) -> ActionResult[GitBlob]:
     """Create a git blob object."""
     return scm.create_git_blob(content, encoding)
+
+
+def file_exists(
+    scm: FileExistsProtocol,
+    path: str,
+    ref: str,
+    request_options: RequestOptions | None = None,
+) -> bool:
+    """Whether a file exists at a ref, without downloading it. A directory isn't a file."""
+    return scm.file_exists(path, ref, request_options)
 
 
 def get_file_content(
@@ -1199,6 +1210,7 @@ __all__ = (
     "delete_pull_request_reaction",
     "delete_pull_request_review_reaction",
     "download_archive",
+    "file_exists",
     "get_archive_link",
     "get_app_installation",
     "get_authenticated_actor",

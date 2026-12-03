@@ -1,0 +1,22 @@
+{
+  "body": {
+    "data": {
+      "shas": [
+        "no-such/branch"
+      ]
+    },
+    "error": {
+      "data": {
+        "shas": [
+          "no-such/branch"
+        ]
+      },
+      "message": "Commit not found"
+    },
+    "type": "error"
+  },
+  "headers": {
+    "content-type": "application/json; charset=utf-8"
+  },
+  "status": 404
+}

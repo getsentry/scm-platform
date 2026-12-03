@@ -1346,6 +1346,16 @@ class CreateGitCommitProtocol(Protocol):
 
 
 @runtime_checkable
+class FileExistsProtocol(Protocol):
+    def file_exists(
+        self,
+        path: str,
+        ref: str,
+        request_options: RequestOptions | None = None,
+    ) -> bool: ...
+
+
+@runtime_checkable
 class GetFileContentProtocol(Protocol):
     def get_file_content(
         self,
@@ -1674,6 +1684,7 @@ ALL_PROTOCOLS = (
     DeletePullRequestReviewReactionProtocol,
     DeleteReviewCommentReactionProtocol,
     DownloadArchiveProtocol,
+    FileExistsProtocol,
     GetAppInstallationProtocol,
     GetAuthenticatedActorProtocol,
     GetArchiveLinkProtocol,
