@@ -12,6 +12,7 @@ Configuration (CLI args override env vars):
     --repo / BITBUCKET_REPO             Bitbucket repository as <workspace>/<repo_slug>
 
 Commands:
+    get-authenticated-actor
     get-repository
     get-app-installation
     get-git-remote
@@ -52,6 +53,9 @@ Commands:
     mark-pull-request-as-draft <id>
     update-pull-request <id> [--title <title>] [--body <body>] [--state open|closed] [--base <branch>]
     request-review <id> <reviewer_uuid> [<reviewer_uuid> ...]
+    get-pull-request-comments <pr_id> [--cursor <cursor>] [--per-page <n>]
+    create-pull-request-comment <pr_id> <body>
+    get-pull-request-review-threads <pr_id>
 """
 
 import argparse
@@ -71,11 +75,13 @@ from scm.types import (
     CompareCommitsProtocol,
     CreateBranchProtocol,
     CreateCommitProtocol,
+    CreatePullRequestCommentProtocol,
     CreatePullRequestDraftProtocol,
     CreatePullRequestProtocol,
     DeleteBranchProtocol,
     DeleteCommitAction,
     GetAppInstallationProtocol,
+    GetAuthenticatedActorProtocol,
     GetBranchProtocol,
     GetCommitChangesProtocol,
     GetCommitProtocol,
@@ -90,9 +96,11 @@ from scm.types import (
     GetGitCommitProtocol,
     GetGitRefProtocol,
     GetGitRemoteProtocol,
+    GetPullRequestCommentsProtocol,
     GetPullRequestCommitsProtocol,
     GetPullRequestFilesProtocol,
     GetPullRequestProtocol,
+    GetPullRequestReviewThreadsProtocol,
     GetPullRequestsProtocol,
     GetPullRequestTemplateProtocol,
     GetPullRequestUrlProtocol,
@@ -160,6 +168,7 @@ def main():
     )
 
     sub = parser.add_subparsers(dest="command")
+    sub.add_parser("get-authenticated-actor")
     sub.add_parser("get-repository")
     sub.add_parser("get-app-installation")
     sub.add_parser("get-git-remote")
@@ -289,6 +298,17 @@ def main():
     p.add_argument("id")
     p.add_argument("reviewers", nargs="+")
 
+    p = sub.add_parser("get-pull-request-comments")
+    p.add_argument("pr_id")
+    add_pagination(p)
+
+    p = sub.add_parser("create-pull-request-comment")
+    p.add_argument("pr_id")
+    p.add_argument("body")
+
+    p = sub.add_parser("get-pull-request-review-threads")
+    p.add_argument("pr_id")
+
     args = parser.parse_args()
     if not args.command:
         parser.print_help()
@@ -305,7 +325,11 @@ def main():
         **kwargs,
     )
 
-    if args.command == "get-repository":
+    if args.command == "get-authenticated-actor":
+        assert isinstance(scm, GetAuthenticatedActorProtocol)
+        dump(scm.get_authenticated_actor())
+
+    elif args.command == "get-repository":
         assert isinstance(scm, GetRepositoryProtocol)
         dump(scm.get_repository())
 
@@ -469,6 +493,18 @@ def main():
     elif args.command == "request-review":
         assert isinstance(scm, RequestReviewProtocol)
         scm.request_review(args.id, args.reviewers)
+
+    elif args.command == "get-pull-request-comments":
+        assert isinstance(scm, GetPullRequestCommentsProtocol)
+        dump(scm.get_pull_request_comments(args.pr_id, pagination=pagination_args(args)))
+
+    elif args.command == "create-pull-request-comment":
+        assert isinstance(scm, CreatePullRequestCommentProtocol)
+        dump(scm.create_pull_request_comment(args.pr_id, args.body))
+
+    elif args.command == "get-pull-request-review-threads":
+        assert isinstance(scm, GetPullRequestReviewThreadsProtocol)
+        dump(scm.get_pull_request_review_threads(args.pr_id))
 
 
 if __name__ == "__main__":
