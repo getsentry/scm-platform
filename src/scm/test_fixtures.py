@@ -64,6 +64,7 @@ from scm.types import (
 def make_github_repository() -> dict[str, Any]:
     """Factory for GitHub repository API responses."""
     return {
+        "id": 1296269,
         "full_name": "test-org/test-repo",
         "default_branch": "main",
         "clone_url": "https://github.com/test-org/test-repo.git",

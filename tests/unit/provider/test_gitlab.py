@@ -32,6 +32,7 @@ from scm.providers.gitlab.provider import (
     map_app_installation,
     map_commit_diff,
     map_pull_request_file,
+    map_repository,
 )
 from scm.types import (
     ChmodCommitAction,
@@ -110,7 +111,9 @@ def _make_mock_response(json_data):
                     path="/projects/79787061",
                     params={"statistics": "true"},
                     json_response={
+                        "id": 79787061,
                         "path_with_namespace": "test-org/test-repo",
+                        "web_url": "https://gitlab.com/test-org/test-repo",
                         "default_branch": "main",
                         "http_url_to_repo": "https://gitlab.com/test-org/test-repo.git",
                         "visibility": "public",
@@ -121,6 +124,7 @@ def _make_mock_response(json_data):
             ],
             provider_return_value={
                 "data": {
+                    "external_id": "gitlab.com:79787061",
                     "full_name": "test-org/test-repo",
                     "default_branch": "main",
                     "clone_url": "https://gitlab.com/test-org/test-repo.git",
@@ -132,7 +136,9 @@ def _make_mock_response(json_data):
                 "type": "gitlab",
                 "raw": {
                     "data": {
+                        "id": 79787061,
                         "path_with_namespace": "test-org/test-repo",
+                        "web_url": "https://gitlab.com/test-org/test-repo",
                         "default_branch": "main",
                         "http_url_to_repo": "https://gitlab.com/test-org/test-repo.git",
                         "visibility": "public",
@@ -14263,6 +14269,19 @@ def test_get_thread_id_from_review_comment_unique_id_extracts_discussion_id(clie
 def test_get_thread_id_from_review_comment_unique_id_returns_none_for_malformed(client, provider: GitLabProvider):
     assert provider.get_thread_id_from_review_comment_unique_id("1", "") is None
     client.request.assert_not_called()
+
+
+def test_map_repository_external_id_keeps_the_instance_port():
+    raw = {
+        "id": 42,
+        "path_with_namespace": "test-org/test-repo",
+        "web_url": "https://gitlab.example.com:8443/test-org/test-repo",
+        "default_branch": "main",
+        "http_url_to_repo": "https://gitlab.example.com:8443/test-org/test-repo.git",
+        "visibility": "private",
+    }
+
+    assert map_repository(raw)["external_id"] == "gitlab.example.com:8443:42"
 
 
 def test_map_review_thread_comment_uses_discussion_note_composite_id():

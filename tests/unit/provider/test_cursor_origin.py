@@ -98,6 +98,7 @@ class TestGetRepository:
         assert client.request.call_args.kwargs["method"] == "GET"
         assert result["type"] == "cursor_origin"
         assert result["data"] == {
+            "external_id": "r_01example",
             "full_name": REPO,
             "default_branch": "main",
             "clone_url": "https://git.cursor.com/acme/rocket.git",

@@ -250,6 +250,7 @@ class TestGetRepository:
         assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}"
         assert result["type"] == "bitbucket"
         assert result["data"] == {
+            "external_id": "{06cc78f5-9826-41c4-9bac-b4f44ca67ef4}",
             "full_name": REPO,
             "default_branch": "main",
             "clone_url": f"https://bitbucket.org/{REPO}.git",

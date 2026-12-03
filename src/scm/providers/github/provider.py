@@ -2527,6 +2527,7 @@ def map_issue(raw: dict[str, Any]) -> Issue:
 
 def map_repository(raw: dict[str, Any]) -> GitRepository:
     return GitRepository(
+        external_id=str(raw["id"]),
         full_name=raw["full_name"],
         default_branch=raw["default_branch"],
         clone_url=raw["clone_url"],
