@@ -93,6 +93,9 @@ from scm.types import (
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures" / "bitbucket"
 REPO = "test-workspace/test-repo"
+REPOSITORY_LIST_FIELDS = (
+    "next,values.uuid,values.full_name,values.mainbranch.name,values.is_private,values.size,values.description"
+)
 SRC = f"/2.0/repositories/{REPO}/src"
 
 SUPPORTED_PROTOCOLS = [
@@ -329,12 +332,20 @@ class TestInstallationProvider:
         result = installation.list_repositories({"per_page": 2})
 
         assert request_kwargs(client)["path"] == "/2.0/repositories/test-workspace"
-        assert request_kwargs(client)["params"] == {"pagelen": "2"}
+        assert request_kwargs(client)["params"] == {"pagelen": "2", "fields": REPOSITORY_LIST_FIELDS}
         assert [repo["full_name"] for repo in result["data"]] == [
             "test-workspace/other-repo",
             "test-workspace/another-repo",
         ]
-        assert result["data"][0]["clone_url"] == "https://bitbucket.org/test-workspace/other-repo.git"
+        assert result["data"][0] == {
+            "full_name": "test-workspace/other-repo",
+            "default_branch": "main",
+            "clone_url": "https://bitbucket.org/test-workspace/other-repo.git",
+            "private": True,
+            "size": 53979,
+            "description": None,
+            "topics": [],
+        }
         assert result["meta"]["next_cursor"] == "2"
 
     def test_workspace_uuid_is_escaped(self, client: unittest.mock.MagicMock) -> None:
@@ -354,7 +365,7 @@ class TestInstallationProvider:
 
         result = installation.search_repositories("test")
 
-        assert request_kwargs(client)["params"] == {"q": 'name~"test"'}
+        assert request_kwargs(client)["params"] == {"q": 'name~"test"', "fields": REPOSITORY_LIST_FIELDS}
         assert [repo["full_name"] for repo in result["data"]] == [REPO]
         assert result["meta"]["next_cursor"] is None
 
@@ -365,7 +376,7 @@ class TestInstallationProvider:
 
         result = installation.search_repositories('a" OR name~"')
 
-        assert request_kwargs(client)["params"] == {"q": 'name~"a\\" OR name~\\""'}
+        assert request_kwargs(client)["params"] == {"q": 'name~"a\\" OR name~\\""', "fields": REPOSITORY_LIST_FIELDS}
         assert result["data"] == []
 
     def test_get_repository_by_name(

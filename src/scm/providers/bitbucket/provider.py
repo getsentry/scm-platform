@@ -114,6 +114,10 @@ _REF_KINDS = {"heads": "branches", "tags": "tags"}
 
 _MAX_TREE_DEPTH = str(2**31 - 1)
 _TREE_FIELDS = "next,values.path,values.type,values.size,values.attributes,values.commit.hash"
+# Full repository objects make a 100-repo page take about 2s; these fields take about 0.3s.
+_REPOSITORY_LIST_FIELDS = (
+    "next,values.uuid,values.full_name,values.mainbranch.name,values.is_private,values.size,values.description"
+)
 
 
 class BitbucketInstallationProvider:
@@ -250,7 +254,7 @@ class BitbucketInstallationProvider:
     ) -> PaginatedActionResult[list[GitRepository]]:
         response = self.get(
             f"/2.0/repositories/{quote(self.workspace, safe='')}",
-            params=params,
+            params={**params, "fields": _REPOSITORY_LIST_FIELDS},
             pagination=pagination,
             request_options=request_options,
         )
