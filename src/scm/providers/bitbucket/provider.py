@@ -24,7 +24,7 @@ from scm.errors import (
     StaleBranchHead,
     error_class_for_status,
 )
-from scm.helpers import iter_all_pages
+from scm.helpers import iter_all_pages, send_read
 from scm.types import (
     SHA,
     ActionResult,
@@ -179,12 +179,15 @@ class BitbucketProvider:
             if cursor and cursor != FIRST_PAGE_CURSOR:
                 params["page"] = cursor
 
-        return self.request(
-            "GET",
-            path=path,
-            params=params,
-            allow_redirects=allow_redirects,
-            timeout=options.get("timeout"),
+        return send_read(
+            self.client,
+            lambda: self.request(
+                "GET",
+                path=path,
+                params=params,
+                allow_redirects=allow_redirects,
+                timeout=options.get("timeout"),
+            ),
         )
 
     def post(self, path: str, data: dict[str, Any]) -> requests.Response:

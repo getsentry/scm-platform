@@ -1,4 +1,7 @@
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
+
+import requests
 
 from scm.errors import (
     ProviderNotFound,
@@ -8,7 +11,39 @@ from scm.errors import (
     SCMError,
     UnhandledException,
 )
-from scm.types import PaginatedActionResult, PaginationParams, Provider, Referrer, Repository, RepositoryId
+from scm.types import ApiClient, PaginatedActionResult, PaginationParams, Provider, Referrer, Repository, RepositoryId
+
+
+class RetriesCutOffBodies(ABC):
+    """An API client that re-sends a read whose body arrives cut off after a successful status."""
+
+    @abstractmethod
+    def retry_cut_off_body(
+        self,
+        method: str,
+        send: Callable[[], requests.Response],
+        read: Callable[[requests.Response], object],
+    ) -> requests.Response:
+        """Send a request with ``send`` and read its body with ``read``, re-sending it while the read fails."""
+
+
+def send_read(client: ApiClient, send: Callable[[], requests.Response]) -> requests.Response:
+    """Send a provider's GET with ``send``, re-sending it while its JSON body arrives cut off, if ``client`` can."""
+    if isinstance(client, RetriesCutOffBodies):
+        return client.retry_cut_off_body("GET", send, read_json_body)
+    return send()
+
+
+def read_json_body(response: requests.Response) -> None:
+    """Read and parse a successful JSON body, so a cut-off one fails where the read can still be re-sent.
+
+    The caller parses the body again. Bodies that aren't JSON, like archives, logs, diffs and file contents, stay
+    streaming, so we never buffer a download.
+    """
+    media_type = response.headers.get("Content-Type", "").partition(";")[0].strip().lower()
+    is_json = media_type == "application/json" or media_type.endswith("+json")
+    if is_json and 200 <= response.status_code < 300 and response.status_code != 204:
+        response.json()
 
 
 def iter_all_pages[T](

@@ -21,7 +21,7 @@ from scm.errors import (
     UnexpectedResponseFormat,
     error_class_for_status,
 )
-from scm.helpers import iter_all_pages
+from scm.helpers import iter_all_pages, send_read
 from scm.providers.github.types import GitHubPullRequestReviewComment
 from scm.types import (
     SHA,
@@ -523,14 +523,17 @@ class GitHubProvider:
             params["per_page"] = str(pagination["per_page"])
             params["page"] = str(pagination["cursor"])
 
-        return self.request(
-            "GET",
-            path=path,
-            params=params,
-            headers=headers,
-            allow_redirects=allow_redirects,
-            credentials_set=credentials_set,
-            timeout=options.get("timeout"),
+        return send_read(
+            self.client,
+            lambda: self.request(
+                "GET",
+                path=path,
+                params=params,
+                headers=headers,
+                allow_redirects=allow_redirects,
+                credentials_set=credentials_set,
+                timeout=options.get("timeout"),
+            ),
         )
 
     def post(

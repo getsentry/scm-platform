@@ -1,10 +1,14 @@
-from collections.abc import Collection
+import json
+from collections.abc import Collection, Iterator
+from io import BytesIO
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import msgspec
 import pytest
 import requests
 from requests.exceptions import ConnectionError as RequestsConnectionError
+from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
 from scm.errors import ErrorCode, ResourceServiceUnavailable, SCMCodedError
 from scm.providers.bitbucket.provider import BitbucketProvider
@@ -13,6 +17,7 @@ from scm.providers.github.provider import GitHubProvider
 from scm.providers.gitlab.provider import GitLabProvider
 from scm.rpc.client import (
     RequestsSession,
+    RetryConfig,
     RpcApiClient,
     deserialize_repository,
     fetch_provider,
@@ -541,6 +546,183 @@ class TestRpcApiClientTransportRetry:
         assert client.session.post.call_count == 1
         mock_sleep.assert_not_called()
         assert self._metric_names(client) == []
+
+
+class _StreamCutOff:
+    """A body that stops partway, as when a proxy aborts a chunked stream or the read times out."""
+
+    def __init__(self, partial: bytes, error: Exception) -> None:
+        self.partial = partial
+        self.error = error
+        self.read_from = False
+
+    def stream(self, chunk_size: int, decode_content: bool = True) -> Iterator[bytes]:
+        self.read_from = True
+        yield self.partial
+        raise self.error
+
+    def close(self) -> None:
+        pass
+
+
+def _json_response(raw: Any, content_type: str = "application/json; charset=utf-8") -> requests.Response:
+    response = requests.Response()
+    response.status_code = 200
+    response.headers["Content-Type"] = content_type
+    response.raw = raw
+    return response
+
+
+def _cut_off_as_clean_eof(body: bytes) -> requests.Response:
+    return _json_response(BytesIO(body[: len(body) // 2]))
+
+
+def _cut_off_as_aborted_stream(body: bytes) -> requests.Response:
+    return _json_response(_StreamCutOff(body[: len(body) // 2], ProtocolError("Connection broken: IncompleteRead")))
+
+
+def _cut_off_as_read_timeout(body: bytes) -> requests.Response:
+    return _json_response(_StreamCutOff(body[: len(body) // 2], ReadTimeoutError(None, "/", "Read timed out.")))  # type: ignore[arg-type]
+
+
+CUT_OFFS = [
+    pytest.param(_cut_off_as_clean_eof, requests.exceptions.JSONDecodeError, id="clean_eof"),
+    pytest.param(_cut_off_as_aborted_stream, requests.exceptions.ChunkedEncodingError, id="aborted_stream"),
+    pytest.param(_cut_off_as_read_timeout, RequestsConnectionError, id="read_timeout"),
+]
+
+# Each provider's branch read, with a body it can map, so every provider's JSON reads are covered.
+BRANCH_READS = [
+    pytest.param(make_repository(provider_name="github"), {"name": "main", "commit": {"sha": "abc"}}, id="github"),
+    pytest.param(
+        make_repository(provider_name="gitlab", external_id="gitlab.com:12345"),
+        {"name": "main", "commit": {"id": "abc"}},
+        id="gitlab",
+    ),
+    pytest.param(
+        make_repository(provider_name="bitbucket"), {"name": "main", "target": {"hash": "abc"}}, id="bitbucket"
+    ),
+    pytest.param(
+        make_repository(provider_name="cursor_origin", installation_id="inst_01example"),
+        {"ref": "refs/heads/main", "object": {"sha": "abc"}},
+        id="cursor_origin",
+    ),
+]
+
+
+class TestRpcApiClientCutOffBodyRetry:
+    """A read's body can break off after a 2xx status. A proxy that ends such a stream as if it were complete
+    leaves JSON that fails to parse, and one that aborts it makes reading the body fail. Either way we re-send
+    the read under the client's retry policy."""
+
+    def _make_client(self, retry: RetryConfig | None) -> RpcApiClient:
+        client = RpcApiClient(
+            full_url="http://base/api/0/internal/scm-rpc",
+            signing_secret=Secret("secret"),
+            organization_id=1,
+            referrer="shared",
+            repository_id=1,
+            retry=retry,
+            record_count=MagicMock(),
+        )
+        client.session = MagicMock()
+        return client
+
+    def _make_retrying_client(self, max_retries: int = 2) -> RpcApiClient:
+        return self._make_client(
+            {"max_retries": max_retries, "backoff_seconds": 0.25, "status_codes": (), "retry_connection_errors": True}
+        )
+
+    @staticmethod
+    def _metrics(client: RpcApiClient) -> list[tuple[str, dict[str, str]]]:
+        return [(call.args[0], call.args[2]) for call in client.record_count.call_args_list]  # type: ignore[attr-defined]
+
+    @pytest.mark.parametrize(("cut_off", "error"), CUT_OFFS)
+    @pytest.mark.parametrize(("repository", "branch"), BRANCH_READS)
+    @patch("scm.rpc.client.time.sleep")
+    def test_re_sends_a_read_whose_body_was_cut_off(self, mock_sleep, repository, branch, cut_off, error):
+        client = self._make_retrying_client()
+        body = json.dumps(branch).encode()
+        client.session.post.side_effect = [cut_off(body), _json_response(BytesIO(body))]
+        provider = fetch_provider(client, 1, repository)
+
+        result = provider.get_branch("main")  # type: ignore[union-attr]
+
+        assert result["data"] == {"ref": "main", "sha": "abc"}
+        assert client.session.post.call_count == 2
+        mock_sleep.assert_called_once_with(0.25)
+        tags = {"method": "GET", "reason": "cut_off_body"}
+        assert self._metrics(client) == [
+            ("sentry.scm.rpc.client.transport_retry", tags),
+            ("sentry.scm.rpc.client.transport_retry_recovered", tags),
+        ]
+
+    @pytest.mark.parametrize(("cut_off", "error"), CUT_OFFS)
+    @pytest.mark.parametrize(("repository", "branch"), BRANCH_READS)
+    @patch("scm.rpc.client.time.sleep")
+    def test_gives_up_after_the_configured_retries(self, mock_sleep, repository, branch, cut_off, error):
+        client = self._make_retrying_client(max_retries=2)
+        body = json.dumps(branch).encode()
+        client.session.post.side_effect = [cut_off(body) for _ in range(3)]
+        provider = fetch_provider(client, 1, repository)
+
+        with pytest.raises(error):
+            provider.get_branch("main")  # type: ignore[union-attr]
+
+        assert client.session.post.call_count == 3
+        assert [call.args[0] for call in mock_sleep.call_args_list] == [0.25, 0.5]
+        tags = {"method": "GET", "reason": "cut_off_body"}
+        assert self._metrics(client) == [
+            ("sentry.scm.rpc.client.transport_retry", tags),
+            ("sentry.scm.rpc.client.transport_retry", tags),
+            ("sentry.scm.rpc.client.transport_retry_exhausted", tags),
+        ]
+
+    @patch("scm.rpc.client.time.sleep")
+    def test_leaves_a_download_streaming(self, mock_sleep):
+        client = self._make_retrying_client()
+        archive = _StreamCutOff(b"\x1f\x8b partial archive", ProtocolError("Connection broken: IncompleteRead"))
+        client.session.post.return_value = _json_response(archive, content_type="application/x-gzip")
+        provider = fetch_provider(client, 1, make_repository(provider_name="github"))
+
+        response = provider.download_archive("main")  # type: ignore[union-attr]
+
+        assert response.raw is archive
+        assert not archive.read_from
+        assert client.session.post.call_count == 1
+        mock_sleep.assert_not_called()
+
+    @patch("scm.rpc.client.time.sleep")
+    def test_does_not_re_send_a_write(self, mock_sleep):
+        client = self._make_retrying_client()
+        body = json.dumps({"ref": "refs/heads/main", "object": {"sha": "abc"}}).encode()
+        client.session.post.return_value = _cut_off_as_clean_eof(body)
+        provider = fetch_provider(client, 1, make_repository(provider_name="github"))
+
+        with pytest.raises(requests.exceptions.JSONDecodeError):
+            provider.create_branch("main", "abc")  # type: ignore[union-attr]
+
+        assert client.session.post.call_count == 1
+        mock_sleep.assert_not_called()
+        assert self._metrics(client) == []
+
+    @pytest.mark.parametrize("retry", [None, {"max_retries": 0, "backoff_seconds": 0.25, "status_codes": ()}])
+    @patch("scm.rpc.client.time.sleep")
+    def test_leaves_the_body_to_the_caller_without_retries(self, mock_sleep, retry):
+        client = self._make_client(retry)
+        body = json.dumps({"name": "main", "commit": {"sha": "abc"}}).encode()
+        cut_off = _StreamCutOff(body[: len(body) // 2], ProtocolError("Connection broken: IncompleteRead"))
+        client.session.post.return_value = _json_response(cut_off)
+        provider = fetch_provider(client, 1, make_repository(provider_name="github"))
+
+        response = provider.get("/repos/org/repo/branches/main")  # type: ignore[union-attr]
+
+        assert not cut_off.read_from
+        with pytest.raises(requests.exceptions.ChunkedEncodingError):
+            response.json()
+        assert client.session.post.call_count == 1
+        mock_sleep.assert_not_called()
+        assert self._metrics(client) == []
 
 
 class UnreachableSession:

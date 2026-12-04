@@ -12,6 +12,7 @@ from scm.errors import (
     RpcInvalidGrant,
     SCMCodedError,
 )
+from scm.helpers import RetriesCutOffBodies
 from scm.providers.bitbucket.provider import BitbucketProvider
 from scm.providers.cursor_origin.provider import CursorOriginProvider
 from scm.providers.github.provider import GitHubProvider
@@ -31,6 +32,13 @@ _RETRIABLE_TRANSPORT_ERRORS: tuple[type[Exception], ...] = (RequestsConnectionEr
 # Only methods without side effects can be safely re-sent: a write that errored at the transport
 # layer may still have landed upstream, so re-sending it could double-apply it.
 _IDEMPOTENT_METHODS = frozenset({"GET", "HEAD"})
+# A body can break off after a 2xx status. A proxy that ends the stream as if it were complete leaves JSON that fails
+# to parse. A proxy that aborts the stream fails the read, and a read timeout during the body is a ``ConnectionError``.
+_CUT_OFF_BODY_ERRORS: tuple[type[Exception], ...] = (
+    requests.exceptions.JSONDecodeError,
+    requests.exceptions.ChunkedEncodingError,
+    RequestsConnectionError,
+)
 
 
 class RetryConfig(TypedDict):
@@ -49,6 +57,8 @@ class RetryConfig(TypedDict):
       is 0), the failure is surfaced as the typed, RPC-serializable ``ResourceServiceUnavailable``
       rather than an opaque ``ConnectionError`` that would not survive the proxy boundary. When
       disabled, the raw error propagates untouched.
+    - ``max_retries`` and ``backoff_seconds`` also re-send a provider's JSON read whose body arrives
+      cut off after a 2xx status, see ``RpcApiClient.retry_cut_off_body``.
 
     Retries are opt-in: pass ``retry=None`` (the default) and the library never re-sends a request
     nor intercepts a connection error.
@@ -140,7 +150,7 @@ def fetch_provider(client: ApiClient, organization_id: int, repository: Reposito
         return None
 
 
-class RpcApiClient(ApiClient):
+class RpcApiClient(ApiClient, RetriesCutOffBodies):
     """
     RPC API Client.
 
@@ -284,6 +294,40 @@ class RpcApiClient(ApiClient):
             # only that final trigger.
             if attempt:
                 self._record_retry_outcome("recovered", method, last_reason)
+            return response
+
+    def retry_cut_off_body(
+        self,
+        method: str,
+        send: Callable[[], requests.Response],
+        read: Callable[[requests.Response], object],
+    ) -> requests.Response:
+        """Send a request with ``send`` and read its body with ``read``, re-sending it while the body arrives cut off.
+
+        ``request`` returns before the body is read, so its loop can't see a cut-off body. We re-send only idempotent
+        methods, with the same budget and backoff as ``request``. Without retries we leave the body for the caller.
+        """
+        retry = self.retry
+        if not retry or not retry["max_retries"] or method.upper() not in _IDEMPOTENT_METHODS:
+            return send()
+
+        max_retries = retry["max_retries"]
+        attempt = 0
+        while True:
+            response = send()
+            try:
+                read(response)
+            except _CUT_OFF_BODY_ERRORS:
+                response.close()
+                if attempt == max_retries:
+                    self._record_retry_outcome("exhausted", method, "cut_off_body")
+                    raise
+                self._retry("cut_off_body", method, attempt, retry["backoff_seconds"])
+                attempt += 1
+                continue
+
+            if attempt:
+                self._record_retry_outcome("recovered", method, "cut_off_body")
             return response
 
     def _retry(self, reason: str, method: str, attempt: int, backoff_seconds: float) -> None:

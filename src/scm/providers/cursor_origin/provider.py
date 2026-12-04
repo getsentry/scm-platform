@@ -17,6 +17,7 @@ from scm.errors import (
     UnexpectedResponseFormat,
     error_class_for_status,
 )
+from scm.helpers import send_read
 from scm.types import (
     SHA,
     ActionResult,
@@ -226,13 +227,16 @@ class CursorOriginProvider:
             if cursor and cursor != FIRST_PAGE_CURSOR:
                 params[PAGE_TOKEN_PARAM] = cursor
 
-        return self.request(
-            "GET",
-            path=path,
-            params=params,
-            allow_redirects=allow_redirects,
-            credentials_set=credentials_set,
-            timeout=options.get("timeout"),
+        return send_read(
+            self.client,
+            lambda: self.request(
+                "GET",
+                path=path,
+                params=params,
+                allow_redirects=allow_redirects,
+                credentials_set=credentials_set,
+                timeout=options.get("timeout"),
+            ),
         )
 
     def post(self, path: str, data: dict[str, Any]) -> requests.Response:

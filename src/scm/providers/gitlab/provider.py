@@ -18,7 +18,7 @@ from scm.errors import (
     StaleBranchHead,
     error_class_for_status,
 )
-from scm.helpers import iter_all_pages
+from scm.helpers import iter_all_pages, send_read
 from scm.types import (
     SHA,
     ActionResult,
@@ -314,13 +314,16 @@ class GitLabProvider:
             params["per_page"] = str(pagination["per_page"])
             params["page"] = str(pagination["cursor"])
 
-        return self.request(
-            "GET",
-            path=path,
-            params=params,
-            headers=headers,
-            allow_redirects=allow_redirects,
-            timeout=options.get("timeout"),
+        return send_read(
+            self.client,
+            lambda: self.request(
+                "GET",
+                path=path,
+                params=params,
+                headers=headers,
+                allow_redirects=allow_redirects,
+                timeout=options.get("timeout"),
+            ),
         )
 
     def post(
