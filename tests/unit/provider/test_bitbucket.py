@@ -33,6 +33,7 @@ from scm.providers.bitbucket.provider import (
     map_repository,
     map_tree_entry,
     next_cursor,
+    parse_diff,
     parse_scopes,
     split_patches,
 )
@@ -482,13 +483,12 @@ class TestCommitUrls:
 
 class TestGetCommit:
     def test_maps_commit_with_files(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
-        client.request.side_effect = [recorded("commit"), recorded("diffstat"), recorded("diff")]
+        client.request.side_effect = [recorded("commit"), recorded("diff")]
 
         result = provider.get_commit(COMMIT_SHA)
 
         assert requested_paths(client) == [
             f"/2.0/repositories/{REPO}/commit/{COMMIT_SHA}",
-            f"/2.0/repositories/{REPO}/diffstat/{COMMIT_SHA}",
             f"/2.0/repositories/{REPO}/diff/{COMMIT_SHA}",
         ]
         commit = result["data"]
@@ -503,16 +503,6 @@ class TestGetCommit:
             ("tests/test_math.py", "removed"),
         ]
 
-    def test_partial_files_leave_totals_unset(
-        self, provider: BitbucketProvider, client: unittest.mock.MagicMock
-    ) -> None:
-        client.request.side_effect = [recorded("commit"), recorded("diffstat_page_1"), recorded("diff")]
-
-        commit = provider.get_commit(COMMIT_SHA)["data"]
-
-        assert len(commit["files"] or []) == 2
-        assert (commit["additions"], commit["deletions"]) == (None, None)
-
     def test_missing_commit(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
         client.request.return_value = recorded("commit_not_found")
         with pytest.raises(ResourceNotFound):
@@ -521,11 +511,13 @@ class TestGetCommit:
 
 class TestGetCommitChanges:
     def test_maps_files_with_patches(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
-        client.request.side_effect = [recorded("diffstat"), recorded("diff")]
+        client.request.return_value = recorded("diff")
 
-        result = provider.get_commit_changes(COMMIT_SHA)
+        result = provider.get_commit_changes(COMMIT_SHA, pagination={"cursor": "2", "per_page": 1})
 
+        assert requested_paths(client) == [f"/2.0/repositories/{REPO}/diff/{COMMIT_SHA}"]
         assert result["meta"]["next_cursor"] is None
+        assert result["raw"]["data"] == recorded("diff").text
         renamed, modified, added, removed = result["data"]
         assert renamed == {
             "filename": "docs_PULL_REQUEST_TEMPLATE.md",
@@ -540,26 +532,52 @@ class TestGetCommitChanges:
         )
         assert (modified["additions"], modified["deletions"], modified["previous_filename"]) == (4, 0, None)
         assert added["patch"] == "@@ -0,0 +1,2 @@\n+def subtract(a, b):\n+    return a - b\n"
-        assert (removed["filename"], removed["deletions"]) == ("tests/test_math.py", 5)
+        assert (added["status"], added["additions"]) == ("added", 2)
+        assert (removed["filename"], removed["status"], removed["deletions"]) == ("tests/test_math.py", "removed", 5)
         assert (removed["patch"] or "").startswith("@@ -1,5 +0,0 @@\n-from test_app.math import add")
 
-    def test_pages(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
-        client.request.side_effect = [recorded("diffstat_page_1"), recorded("diff")]
+    def test_maps_file_kinds(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("diff_file_kinds")
 
-        result = provider.get_commit_changes(COMMIT_SHA, pagination={"cursor": "1", "per_page": 2})
+        files = provider.get_commit_changes(COMMIT_SHA)["data"]
 
-        assert len(result["data"]) == 2
-        assert result["meta"]["next_cursor"] == "2"
-        assert client.request.call_args_list[0].kwargs["params"] == {"pagelen": "2"}
+        # Bitbucket's diffstat gives the same paths, statuses and counts for this commit.
+        assert [
+            (f["filename"], f["status"], f["additions"], f["deletions"], f["previous_filename"]) for f in files
+        ] == [
+            ("a b/c.bin", "modified", 0, 0, None),
+            ("bin.png", "modified", 0, 0, None),
+            ("bindel.bin", "removed", 0, 0, None),
+            ("crlf.txt", "modified", 1, 1, None),
+            ("d/binmove.bin", "renamed", 0, 0, "binmove.bin"),
+            ("d/moved.txt", "renamed", 1, 0, "rename_mod.txt"),
+            ("d/ré named.txt", "renamed", 0, 0, "rename_me.txt"),
+            ("exec.sh", "modified", 0, 0, None),
+            ("link", "modified", 1, 1, None),
+            ("new_empty.txt", "renamed", 0, 0, "empty.txt"),
+            ("résumé.txt", "modified", 1, 1, None),
+            ("tricky.txt", "modified", 2, 1, None),
+            ("with space.txt", "removed", 0, 2, None),
+            ("x b/z.txt", "renamed", 0, 0, "x b/y.txt"),
+        ]
+        patches = {f["filename"]: f["patch"] for f in files}
+        assert patches["bin.png"] is None
+        assert patches["exec.sh"] is None
+        assert (
+            patches["tricky.txt"]
+            == "@@ -1,3 +1,4 @@\n --- a/fake\n+-- x\n +++ b/fake\n-end\n\\ No newline at end of file\n+end\n"
+        )
 
-    def test_unknown_status(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
-        diffstat = recorded("diffstat")
-        body = json.loads(diffstat.content)
-        body["values"][1]["status"] = "merge conflict"
-        diffstat._content = json.dumps(body).encode()
-        client.request.side_effect = [diffstat, recorded("diff")]
-
-        assert provider.get_commit_changes(COMMIT_SHA)["data"][1]["status"] == "unknown"
+    def test_reads_added_files_without_hunks(self) -> None:
+        diff = (
+            "diff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\n"
+            'diff --git "a/tab\\tname.bin" "b/tab\\tname.bin"\nnew file mode 100644\nindex 0000000..1c2d3e4\n'
+            'Binary files /dev/null and "b/tab\\tname.bin" differ\n'
+        )
+        assert [(f["filename"], f["status"], f["patch"]) for f in parse_diff(diff)] == [
+            ("empty.txt", "added", None),
+            ("tab\tname.bin", "added", None),
+        ]
 
 
 class TestGetCommits:
