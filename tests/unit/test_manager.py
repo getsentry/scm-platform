@@ -177,7 +177,7 @@ class TestMakeInstallationClient:
         assert actions.get_repository_by_name(scm, "test-org/other")["data"]["full_name"] == "test-org/other"
         assert ("sentry.scm.actions.success_by_provider", {"provider": "BaseTestInstallationProvider"}) in counts
 
-    def test_repository_client_has_no_installation_methods(self):
+    def test_repository_client_omits_installation_methods_its_provider_lacks(self):
         scm = SourceCodeManager.make_client(
             organization_id=1,
             repository_id=1,

@@ -1,0 +1,31 @@
+{
+  "body": {
+    "values": [
+      {
+        "uuid": "{4cb5359c-5ba7-4f41-9c8a-b1b1537d256f}",
+        "full_name": "test-workspace/other-repo",
+        "mainbranch": {
+          "name": "main"
+        },
+        "is_private": true,
+        "size": 53979909,
+        "description": ""
+      },
+      {
+        "uuid": "{2fa70e94-005c-477d-9df8-98584c8c5f58}",
+        "full_name": "test-workspace/another-repo",
+        "mainbranch": {
+          "name": "main"
+        },
+        "is_private": true,
+        "size": 237050346,
+        "description": ""
+      }
+    ],
+    "next": "https://api.bitbucket.org/2.0/repositories/test-workspace?pagelen=2&fields=next%2Cvalues.uuid%2Cvalues.full_name%2Cvalues.mainbranch.name%2Cvalues.is_private%2Cvalues.size%2Cvalues.description&page=2"
+  },
+  "headers": {
+    "content-type": "application/json; charset=utf-8"
+  },
+  "status": 200
+}

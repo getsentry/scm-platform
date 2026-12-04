@@ -6,6 +6,7 @@ import pathlib
 import unittest.mock
 from datetime import UTC, date, datetime
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 import requests
@@ -21,7 +22,9 @@ from scm.errors import (
     StaleBranchHead,
     UnexpectedResponseFormat,
 )
+from scm.facade import Facade
 from scm.providers.bitbucket.provider import (
+    BitbucketInstallationProvider,
     BitbucketProvider,
     decode_content,
     diff_text,
@@ -73,13 +76,16 @@ from scm.types import (
     GetPullRequestTemplateProtocol,
     GetPullRequestUrlProtocol,
     GetReadmeProtocol,
+    GetRepositoryByNameProtocol,
     GetRepositoryProtocol,
     GetTreeProtocol,
+    ListRepositoriesProtocol,
     MarkPullRequestDraftStateProtocol,
     MoveCommitAction,
     PullRequestState,
     Repository,
     RequestReviewProtocol,
+    SearchRepositoriesProtocol,
     UpdateBranchProtocol,
     UpdatePullRequestProtocol,
     WriteCommitAction,
@@ -87,6 +93,9 @@ from scm.types import (
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures" / "bitbucket"
 REPO = "test-workspace/test-repo"
+REPOSITORY_LIST_FIELDS = (
+    "next,values.uuid,values.full_name,values.mainbranch.name,values.is_private,values.size,values.description"
+)
 SRC = f"/2.0/repositories/{REPO}/src"
 
 SUPPORTED_PROTOCOLS = [
@@ -128,6 +137,9 @@ SUPPORTED_PROTOCOLS = [
     GetAuthenticatedActorProtocol,
     GetPullRequestCommentsProtocol,
     GetPullRequestReviewThreadsProtocol,
+    GetRepositoryByNameProtocol,
+    ListRepositoriesProtocol,
+    SearchRepositoriesProtocol,
 ]
 COMMIT_SHA = "e723f15089c22737bb51aee8db06e0eab91e4ba1"
 HEAD_SHA = "e3ef83d1a831b7b26c838372f668b1627bbf9a1a"
@@ -204,6 +216,31 @@ def test_implements_protocol(provider: BitbucketProvider, protocol: type) -> Non
     assert isinstance(provider, protocol)
 
 
+@pytest.mark.parametrize("protocol", SUPPORTED_PROTOCOLS, ids=lambda p: p.__name__)
+def test_repository_client_exposes_protocol(provider: BitbucketProvider, protocol: type) -> None:
+    assert isinstance(Facade(provider, record_count=lambda *args: None), protocol)
+
+
+@pytest.mark.parametrize(
+    ("name", "workspace"),
+    [
+        (REPO, "test-workspace"),
+        ("{00000000-0000-0000-0000-00000000000b}/test-repo", "{00000000-0000-0000-0000-00000000000b}"),
+    ],
+)
+def test_workspace_comes_from_repository_name(
+    provider: BitbucketProvider, client: unittest.mock.MagicMock, name: str, workspace: str
+) -> None:
+    repository: Repository = {**provider.repository, "name": name}
+    repository_provider = BitbucketProvider(client=client, organization_id=1, repository=repository)
+    client.request.return_value = recorded("repositories_page_1")
+
+    repository_provider.list_repositories()
+
+    assert repository_provider.workspace == workspace
+    assert request_kwargs(client)["path"] == f"/2.0/repositories/{quote(workspace, safe='')}"
+
+
 class TestRequests:
     def test_error_status_raises_coded_error(
         self, provider: BitbucketProvider, client: unittest.mock.MagicMock
@@ -268,6 +305,123 @@ class TestGetRepository:
         raw["mainbranch"] = None
 
         assert map_repository(raw)["default_branch"] == ""
+
+
+class TestInstallationProvider:
+    @pytest.fixture
+    def installation(self, client: unittest.mock.MagicMock) -> BitbucketInstallationProvider:
+        return BitbucketInstallationProvider(client=client, organization_id=1, workspace="test-workspace")
+
+    @pytest.mark.parametrize(
+        "protocol",
+        [GetRepositoryByNameProtocol, ListRepositoriesProtocol, SearchRepositoriesProtocol],
+        ids=lambda p: p.__name__,
+    )
+    def test_implements_protocol(self, installation: BitbucketInstallationProvider, protocol: type) -> None:
+        assert isinstance(installation, protocol)
+
+    def test_has_no_repository_methods(self, installation: BitbucketInstallationProvider) -> None:
+        assert not isinstance(installation, GetRepositoryProtocol)
+        assert not isinstance(installation, GetBranchProtocol)
+
+    def test_list_repositories(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        client.request.return_value = recorded("repositories_page_1")
+
+        result = installation.list_repositories({"per_page": 2})
+
+        assert request_kwargs(client)["path"] == "/2.0/repositories/test-workspace"
+        assert request_kwargs(client)["params"] == {"pagelen": "2", "fields": REPOSITORY_LIST_FIELDS}
+        assert [repo["full_name"] for repo in result["data"]] == [
+            "test-workspace/other-repo",
+            "test-workspace/another-repo",
+        ]
+        assert result["data"][0] == {
+            "full_name": "test-workspace/other-repo",
+            "external_id": "{4cb5359c-5ba7-4f41-9c8a-b1b1537d256f}",
+            "default_branch": "main",
+            "clone_url": "https://bitbucket.org/test-workspace/other-repo.git",
+            "private": True,
+            "size": 53979,
+            "description": None,
+            "topics": [],
+        }
+        assert result["meta"]["next_cursor"] == "2"
+
+    def test_workspace_uuid_is_escaped(self, client: unittest.mock.MagicMock) -> None:
+        installation = BitbucketInstallationProvider(
+            client=client, organization_id=1, workspace="{00000000-0000-0000-0000-00000000000b}"
+        )
+        client.request.return_value = recorded("repositories_page_1")
+
+        installation.list_repositories()
+
+        assert request_kwargs(client)["path"] == "/2.0/repositories/%7B00000000-0000-0000-0000-00000000000b%7D"
+
+    def test_search_repositories(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        client.request.return_value = recorded("repositories_search")
+
+        result = installation.search_repositories("test")
+
+        assert request_kwargs(client)["params"] == {"q": 'name~"test"', "fields": REPOSITORY_LIST_FIELDS}
+        assert [repo["full_name"] for repo in result["data"]] == [REPO]
+        assert result["meta"]["next_cursor"] is None
+
+    def test_search_quotes_query(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        client.request.return_value = recorded("repositories_search_empty")
+
+        result = installation.search_repositories('a" OR name~"')
+
+        assert request_kwargs(client)["params"] == {"q": 'name~"a\\" OR name~\\""', "fields": REPOSITORY_LIST_FIELDS}
+        assert result["data"] == []
+
+    def test_get_repository_by_name(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        client.request.return_value = recorded("repository")
+
+        result = installation.get_repository_by_name(REPO)
+
+        assert request_kwargs(client)["path"] == f"/2.0/repositories/{REPO}"
+        assert result["data"]["full_name"] == REPO
+        assert result["data"]["default_branch"] == "main"
+
+    def test_get_repository_by_name_matches_workspace_uuid(self, client: unittest.mock.MagicMock) -> None:
+        installation = BitbucketInstallationProvider(
+            client=client, organization_id=1, workspace="{3888cc5d-f967-4219-bd25-0814dbfad869}"
+        )
+        client.request.return_value = recorded("repository")
+
+        assert installation.get_repository_by_name(REPO)["data"]["full_name"] == REPO
+
+    def test_get_repository_by_name_outside_workspace(self, client: unittest.mock.MagicMock) -> None:
+        installation = BitbucketInstallationProvider(client=client, organization_id=1, workspace="other-workspace")
+        client.request.return_value = recorded("repository")
+
+        with pytest.raises(ResourceNotFound):
+            installation.get_repository_by_name(REPO)
+
+    def test_get_repository_by_name_not_found(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        client.request.return_value = recorded("repository_not_found")
+        with pytest.raises(ResourceNotFound):
+            installation.get_repository_by_name("test-workspace/missing")
+
+    @pytest.mark.parametrize(
+        "full_name", ["test-repo", "/test-repo", "test-workspace/", "test-workspace/test-repo/src"]
+    )
+    def test_get_repository_by_name_rejects_other_shapes(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock, full_name: str
+    ) -> None:
+        with pytest.raises(ResourceBadRequest):
+            installation.get_repository_by_name(full_name)
+        client.request.assert_not_called()
 
 
 class TestGetAppInstallation:

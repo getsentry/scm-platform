@@ -1,0 +1,20 @@
+{
+  "body": {
+    "values": [
+      {
+        "uuid": "{06cc78f5-9826-41c4-9bac-b4f44ca67ef4}",
+        "full_name": "test-workspace/test-repo",
+        "mainbranch": {
+          "name": "main"
+        },
+        "is_private": true,
+        "size": 292548,
+        "description": ""
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json; charset=utf-8"
+  },
+  "status": 200
+}

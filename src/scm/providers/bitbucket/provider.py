@@ -114,25 +114,25 @@ _REF_KINDS = {"heads": "branches", "tags": "tags"}
 
 _MAX_TREE_DEPTH = str(2**31 - 1)
 _TREE_FIELDS = "next,values.path,values.type,values.size,values.attributes,values.commit.hash"
+# Full repository objects make a 100-repo page take about 2s; these fields take about 0.3s.
+_REPOSITORY_LIST_FIELDS = (
+    "next,values.uuid,values.full_name,values.mainbranch.name,values.is_private,values.size,values.description"
+)
 
 
-class BitbucketProvider:
+class BitbucketInstallationProvider:
     def __init__(
         self,
         client: ApiClient,
         organization_id: int,
-        repository: Repository,
+        workspace: str,
         web_base_url: str = BITBUCKET_WEB_BASE_URL,
     ) -> None:
+        """`workspace` is the workspace's slug or `{uuid}`."""
         self.client = client
         self.organization_id = organization_id
-        self.repository = repository
+        self.workspace = workspace
         self._web_base_url = web_base_url
-
-    @property
-    def repository_path(self) -> str:
-        """The repository's `{workspace}/{repo_slug}`."""
-        return self.repository["name"]
 
     def request(
         self,
@@ -210,6 +210,73 @@ class BitbucketProvider:
 
     def delete(self, path: str) -> requests.Response:
         return self.request("DELETE", path=path)
+
+    def list_repositories(
+        self,
+        pagination: PaginationParams | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> PaginatedActionResult[list[GitRepository]]:
+        return self._list_repositories({}, pagination, request_options)
+
+    def search_repositories(
+        self,
+        query: str,
+        pagination: PaginationParams | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> PaginatedActionResult[list[GitRepository]]:
+        params = {"q": f"name~{json.dumps(query, ensure_ascii=False)}"}
+        return self._list_repositories(params, pagination, request_options)
+
+    def get_repository_by_name(
+        self,
+        full_name: str,
+        request_options: RequestOptions | None = None,
+    ) -> ActionResult[GitRepository]:
+        workspace, _, slug = full_name.partition("/")
+        if not workspace or not slug or "/" in slug:
+            raise ResourceBadRequest(detail=f"'{full_name}' is not a '<workspace>/<repo_slug>' name.")
+        response = self.get(
+            f"/2.0/repositories/{quote(workspace, safe='')}/{quote(slug, safe='')}",
+            request_options=request_options,
+        )
+        result = map_action(response, map_repository)
+        owner = result["raw"]["data"]["workspace"]
+        # Any token can read a public repository, so keep to the installation's workspace.
+        if self.workspace not in (owner["slug"], owner["uuid"]):
+            raise ResourceNotFound(detail=full_name)
+        return result
+
+    def _list_repositories(
+        self,
+        params: dict[str, str],
+        pagination: PaginationParams | None,
+        request_options: RequestOptions | None,
+    ) -> PaginatedActionResult[list[GitRepository]]:
+        response = self.get(
+            f"/2.0/repositories/{quote(self.workspace, safe='')}",
+            params={**params, "fields": _REPOSITORY_LIST_FIELDS},
+            pagination=pagination,
+            request_options=request_options,
+        )
+        return map_paginated_action(response, map_repository)
+
+
+class BitbucketProvider(BitbucketInstallationProvider):
+    def __init__(
+        self,
+        client: ApiClient,
+        organization_id: int,
+        repository: Repository,
+        web_base_url: str = BITBUCKET_WEB_BASE_URL,
+    ) -> None:
+        workspace, _, _ = repository["name"].partition("/")
+        super().__init__(client, organization_id, workspace, web_base_url)
+        self.repository = repository
+
+    @property
+    def repository_path(self) -> str:
+        """The repository's `{workspace}/{repo_slug}`."""
+        return self.repository["name"]
 
     def get_repository(self) -> ActionResult[GitRepository]:
         response = self.get(f"/2.0/repositories/{self.repository_path}")

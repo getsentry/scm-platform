@@ -1155,7 +1155,7 @@ class TestRpcIntegration:
             | {case[0] for case in BITBUCKET_ACTION_TEST_CASES}
             | {case[0] for case in MULTI_CALL_ACTION_TEST_CASES}
             | {case[0] for case in LOCAL_ACTION_TEST_CASES}
-            # Installation clients aren't served over RPC. test_manager covers these.
+            # GitHubProvider doesn't implement these. test_manager and test_bitbucket cover them.
             | {"get_repository_by_name", "search_repositories"}
         )
         all_action_fns = {
