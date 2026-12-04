@@ -339,6 +339,7 @@ class TestInstallationProvider:
         ]
         assert result["data"][0] == {
             "full_name": "test-workspace/other-repo",
+            "external_id": "{4cb5359c-5ba7-4f41-9c8a-b1b1537d256f}",
             "default_branch": "main",
             "clone_url": "https://bitbucket.org/test-workspace/other-repo.git",
             "private": True,
