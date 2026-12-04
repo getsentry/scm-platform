@@ -1,4 +1,36 @@
 # Changelog
+## 4.3.0
+
+### New Features ✨
+
+#### Bitbucket
+
+- List and look up a workspace's repositories by @wedamija in [#202](https://github.com/getsentry/scm-platform/pull/202)
+- Add pull request comments by @wedamija in [#186](https://github.com/getsentry/scm-platform/pull/186)
+- Add pull request writes by @wedamija in [#185](https://github.com/getsentry/scm-platform/pull/185)
+- Add tree reads by @wedamija in [#184](https://github.com/getsentry/scm-platform/pull/184)
+
+#### Scm
+
+- Add an installation-level client by @wedamija in [#201](https://github.com/getsentry/scm-platform/pull/201)
+- Add external_id to GitRepository by @wedamija in [#200](https://github.com/getsentry/scm-platform/pull/200)
+- Add a file existence check by @wedamija in [#199](https://github.com/getsentry/scm-platform/pull/199)
+
+### Bug Fixes 🐛
+
+- (bitbucket) Read commit changes with one request by @wedamija in [#198](https://github.com/getsentry/scm-platform/pull/198)
+
+### Documentation 📚
+
+- (git) Map the git relay's modules and its two steps by @vaind and @claude in [#197](https://github.com/getsentry/scm-platform/pull/197)
+
+### Internal Changes 🔧
+
+#### Git
+
+- Answer each kind of restricted fetch request in one place by @vaind and @claude in [#195](https://github.com/getsentry/scm-platform/pull/195)
+- Split scm.git.fetch into modules by job by @vaind and @claude in [#194](https://github.com/getsentry/scm-platform/pull/194)
+
 ## 4.2.0
 
 ### New Features ✨
