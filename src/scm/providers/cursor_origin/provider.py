@@ -1119,6 +1119,7 @@ def map_author(raw: dict[str, Any]) -> Author:
 
 def map_repository(raw: dict[str, Any]) -> GitRepository:
     return GitRepository(
+        external_id=raw["id"],
         full_name=raw["fullName"],
         default_branch=raw["defaultBranch"],
         clone_url=raw["cloneUrl"],

@@ -1019,6 +1019,7 @@ def map_app_installation(scopes: set[str]) -> AppInstallation:
 
 def map_repository(raw: dict[str, Any]) -> GitRepository:
     return GitRepository(
+        external_id=raw["uuid"],
         full_name=raw["full_name"],
         # Empty repositories have no main branch.
         default_branch=(raw.get("mainbranch") or {}).get("name", ""),

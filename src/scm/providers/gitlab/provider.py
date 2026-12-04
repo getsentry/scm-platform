@@ -2,7 +2,7 @@ import datetime
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import requests
 
@@ -2064,6 +2064,8 @@ def map_repository(raw: dict[str, Any]) -> GitRepository:
     statistics = raw.get("statistics")
     repo_size = statistics.get("repository_size", 0) if statistics else 0
     return GitRepository(
+        # Matches the "{netloc}:{project id}" form that `GitLabProvider` reads from `Repository.external_id`.
+        external_id=f"{urlparse(raw['web_url']).netloc}:{raw['id']}",
         full_name=raw["path_with_namespace"],
         default_branch=raw["default_branch"],
         clone_url=raw["http_url_to_repo"],

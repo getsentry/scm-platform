@@ -359,6 +359,8 @@ class Repository(TypedDict):
 class GitRepository(TypedDict):
     """Information about a git repository at an SCM provider."""
 
+    # The provider's stable ID for the repository, in the same form as `Repository.external_id`.
+    external_id: str
     full_name: str
     default_branch: str
     clone_url: str

@@ -224,6 +224,7 @@ def make_provider(client: RecordingClient | None = None) -> tuple[GitHubProvider
 
 def expected_repository(raw: dict[str, Any]) -> dict[str, Any]:
     return {
+        "external_id": str(raw["id"]),
         "full_name": raw["full_name"],
         "default_branch": raw["default_branch"],
         "clone_url": raw["clone_url"],
