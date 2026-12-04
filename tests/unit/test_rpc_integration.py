@@ -975,6 +975,17 @@ LOCAL_ACTION_TEST_CASES: list[tuple[str, Callable, Any]] = [
     ),
 ]
 
+# Actions GitHub doesn't support, run against a Bitbucket repository.
+BITBUCKET_ACTION_TEST_CASES: list[tuple[str, Callable, Any, dict[str, str], Any]] = [
+    (
+        "file_exists",
+        lambda scm: actions.file_exists(scm, "README.md", "main"),
+        "",
+        {"Content-Type": "text/plain"},
+        True,
+    ),
+]
+
 
 class TestRpcIntegration:
     @pytest.mark.parametrize(
@@ -1112,9 +1123,36 @@ class TestRpcIntegration:
 
         assert server_provider.request.call_count == len(responses)
 
+    @pytest.mark.parametrize(
+        "action_name, action_fn, response_body, headers, expected_result",
+        BITBUCKET_ACTION_TEST_CASES,
+        ids=[case[0] for case in BITBUCKET_ACTION_TEST_CASES],
+    )
+    def test_bitbucket_action_through_rpc(
+        self,
+        action_name: str,
+        action_fn: Callable[[Any], Any],
+        response_body: Any,
+        headers: dict[str, str],
+        expected_result: Any,
+    ):
+        repo = make_repository(provider_name="bitbucket")
+
+        server_provider = MagicMock()
+        server_provider.repository = repo
+        server_provider.__class__.__name__ = "BitbucketProvider"
+        server_provider.request.return_value = make_github_api_response(response_body, 200, headers)
+
+        server = make_rpc_server(repo, server_provider)
+        scm = make_client_scm(1, 1, server)
+
+        assert action_fn(scm) == expected_result
+        server_provider.request.assert_called_once()
+
     def test_all_actions_covered(self):
         tested_actions = (
             {case[0] for case in ACTION_TEST_CASES}
+            | {case[0] for case in BITBUCKET_ACTION_TEST_CASES}
             | {case[0] for case in MULTI_CALL_ACTION_TEST_CASES}
             | {case[0] for case in LOCAL_ACTION_TEST_CASES}
         )

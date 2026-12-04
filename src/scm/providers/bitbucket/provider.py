@@ -241,6 +241,23 @@ class BitbucketProvider:
             url += f"#lines-{start_line or end_line}"
         return url
 
+    def file_exists(
+        self,
+        path: str,
+        ref: str,
+        request_options: RequestOptions | None = None,
+    ) -> bool:
+        # A HEAD on `src` answers like a GET without the body: 404 for a missing path or ref,
+        # and a listing's content type for a directory or submodule.
+        try:
+            commit = self._resolve_ref(ref, request_options)
+            response = self.request(
+                "HEAD", self._src_path(commit, path), timeout=(request_options or {}).get("timeout")
+            )
+        except ResourceNotFound:
+            return False
+        return not _is_listing(response)
+
     def get_file_content(
         self,
         path: str,

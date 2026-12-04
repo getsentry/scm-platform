@@ -1206,6 +1206,14 @@ class BaseTestProvider(Provider):
 
     # File content operations
 
+    def file_exists(
+        self,
+        path: str,
+        ref: str,
+        request_options: RequestOptions | None = None,
+    ) -> bool:
+        return True
+
     def get_file_content(
         self,
         path: str,

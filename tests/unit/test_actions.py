@@ -38,6 +38,7 @@ from scm.actions import (
     delete_pull_request_review_reaction,
     delete_review_comment_reaction,
     download_archive,
+    file_exists,
     get_authenticated_actor,
     get_branch,
     get_check_run,
@@ -201,6 +202,7 @@ ALL_ACTIONS: tuple[tuple[Callable[..., Any], dict[str, Any]], ...] = (
     (create_git_blob, {"content": "hello", "encoding": "utf-8"}),
     # File content operations
     (get_directory_contents, {"path": "src"}),
+    (file_exists, {"path": "README.md", "ref": "main"}),
     (get_file_content, {"path": "README.md", "ref": "main"}),
     (get_readme, {"ref": "main"}),
     (get_pull_request_template, {"ref": "main"}),
@@ -646,6 +648,10 @@ def _check_none(result: Any) -> None:
     assert result is None
 
 
+def _check_true(result: Any) -> None:
+    assert result is True
+
+
 def _check_created_comment(result: Any) -> None:
     comment = result["data"]
     assert comment["id"] == "101"
@@ -845,6 +851,7 @@ ACTION_TESTS: tuple[tuple[Callable[..., Any], dict[str, Any], Callable[..., Any]
         _check_create_git_blob,
     ),
     (get_directory_contents, {"path": "src"}, _check_directory_contents),
+    (file_exists, {"path": "README.md", "ref": "main"}, _check_true),
     (get_file_content, {"path": "README.md", "ref": "main"}, _check_file_content),
     (get_readme, {"ref": "main"}, _check_readme),
     (get_pull_request_template, {"ref": "main"}, _check_pull_request_template),

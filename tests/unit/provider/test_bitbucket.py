@@ -47,6 +47,7 @@ from scm.types import (
     CreatePullRequestProtocol,
     DeleteBranchProtocol,
     DeleteCommitAction,
+    FileExistsProtocol,
     GetAppInstallationProtocol,
     GetAuthenticatedActorProtocol,
     GetBranchProtocol,
@@ -93,6 +94,7 @@ SUPPORTED_PROTOCOLS = [
     GetAppInstallationProtocol,
     GetGitRemoteProtocol,
     GetDirectoryContentsProtocol,
+    FileExistsProtocol,
     GetFileContentProtocol,
     GetFileUrlProtocol,
     GetPullRequestTemplateProtocol,
@@ -307,6 +309,42 @@ def test_get_git_remote(provider: BitbucketProvider) -> None:
 
 def requested_paths(client: unittest.mock.MagicMock) -> list[str]:
     return [call.kwargs["path"] for call in client.request.call_args_list]
+
+
+class TestFileExists:
+    def test_file(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("file_head")
+
+        assert provider.file_exists("README.md", "main") is True
+        assert request_kwargs(client)["method"] == "HEAD"
+        assert request_kwargs(client)["path"] == f"{SRC}/main/README.md"
+
+    def test_directory(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("file_head_directory")
+        assert provider.file_exists("docs", "s2-file-types") is False
+
+    def test_missing_path(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("file_head_not_found")
+        assert provider.file_exists("nope.md", "main") is False
+
+    def test_resolves_ref_with_slash(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.side_effect = [recorded("commits_slash_branch"), recorded("file_head")]
+
+        assert provider.file_exists("README.md", "feature/test-branch") is True
+        assert requested_paths(client) == [
+            f"/2.0/repositories/{REPO}/commits/feature/test-branch",
+            f"{SRC}/1c0671c60997ab4bd70884bf9f3bd0c41d7043f1/README.md",
+        ]
+
+    def test_missing_ref_with_slash(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("commits_ref_not_found")
+        assert provider.file_exists("README.md", "no-such/branch") is False
+
+    def test_other_errors_raise(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("file_head_not_found")
+        client.request.return_value.status_code = 403
+        with pytest.raises(ResourceForbidden):
+            provider.file_exists("README.md", "main")
 
 
 class TestGetFileContent:
