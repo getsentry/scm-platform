@@ -1817,7 +1817,7 @@ class Provider(ApiClient, Protocol):
 class InstallationProvider(ApiClient, Protocol):
     """A provider for an integration's operations that don't need a repository, like listing its repositories."""
 
-    organization_id: int
+    organization_id: int  # Sentry's organization id, not the provider's
 
 
 @dataclasses.dataclass(frozen=True)
