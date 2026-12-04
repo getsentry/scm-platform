@@ -6,7 +6,7 @@ import posixpath
 import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
-from typing import Any, cast, get_args
+from typing import Any, Literal, cast, get_args
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import requests
@@ -241,6 +241,23 @@ class BitbucketProvider:
             url += f"#lines-{start_line or end_line}"
         return url
 
+    def file_exists(
+        self,
+        path: str,
+        ref: str,
+        request_options: RequestOptions | None = None,
+    ) -> bool:
+        # A HEAD on `src` answers like a GET without the body: 404 for a missing path or ref,
+        # and a listing's content type for a directory or submodule.
+        try:
+            commit = self._resolve_ref(ref, request_options)
+            response = self.request(
+                "HEAD", self._src_path(commit, path), timeout=(request_options or {}).get("timeout")
+            )
+        except ResourceNotFound:
+            return False
+        return not _is_listing(response)
+
     def get_file_content(
         self,
         path: str,
@@ -361,13 +378,11 @@ class BitbucketProvider:
         sha: SHA,
         request_options: RequestOptions | None = None,
     ) -> ActionResult[CommitWithChanges]:
-        """Return a commit with its first page of changed files."""
+        """Return a commit with its changed files."""
         response = self.get(f"/2.0/repositories/{self.repository_path}/commit/{sha}", request_options=request_options)
-        changes = self.get_commit_changes(sha, {"per_page": MAX_PAGE_SIZE}, request_options)
-        files = changes["data"]
-        complete = changes["meta"]["next_cursor"] is None
-        additions = sum(f["additions"] or 0 for f in files) if complete else None
-        deletions = sum(f["deletions"] or 0 for f in files) if complete else None
+        files = self.get_commit_changes(sha, request_options=request_options)["data"]
+        additions = sum(f["additions"] or 0 for f in files)
+        deletions = sum(f["deletions"] or 0 for f in files)
         return map_action(response, lambda raw: CommitWithChanges(**map_commit(raw, additions, deletions), files=files))
 
     def get_commit_changes(
@@ -376,12 +391,16 @@ class BitbucketProvider:
         pagination: PaginationParams | None = None,
         request_options: RequestOptions | None = None,
     ) -> PaginatedActionResult[list[CommitFile]]:
-        """Read one page of a diffstat, with each file's patch cut from the full diff."""
-        # Filtering the diff by the page's paths fails: Bitbucket rejects query strings over about 4KB.
-        repository_api = f"/2.0/repositories/{self.repository_path}"
-        response = self.get(f"{repository_api}/diffstat/{sha}", pagination=pagination, request_options=request_options)
-        patches = split_patches(diff_text(self.get(f"{repository_api}/diff/{sha}", request_options=request_options)))
-        return map_paginated_action(response, lambda raw: map_commit_file(raw, patches))
+        """Read every file a commit changes from its full diff, in one page."""
+        # The diff isn't paged, so `pagination` has no effect.
+        response = self.get(f"/2.0/repositories/{self.repository_path}/diff/{sha}", request_options=request_options)
+        diff = diff_text(response)
+        return {
+            "data": parse_diff(diff),
+            "type": PROVIDER_TYPE,
+            "raw": {"data": diff, "headers": dict(response.headers)},
+            "meta": {"next_cursor": None},
+        }
 
     def get_commits(
         self,
@@ -1000,6 +1019,7 @@ def map_app_installation(scopes: set[str]) -> AppInstallation:
 
 def map_repository(raw: dict[str, Any]) -> GitRepository:
     return GitRepository(
+        external_id=raw["uuid"],
         full_name=raw["full_name"],
         # Empty repositories have no main branch.
         default_branch=(raw.get("mainbranch") or {}).get("name", ""),
@@ -1118,15 +1138,57 @@ def unquote_git_path(path: str) -> str:
 
 def split_patches(diff: str) -> dict[str, str]:
     """Split a unified diff into each file's hunks, keyed by the file's new path."""
-    patches = {}
+    return {file["filename"]: file["patch"] for file in parse_diff(diff) if file["patch"] is not None}
+
+
+def parse_diff(diff: str) -> list[CommitFile]:
+    """Read each file's paths, status, line counts and hunks out of a unified diff."""
+    files = []
     for section in re.split(r"^(?=diff --git )", diff, flags=re.MULTILINE):
-        if not (hunks := re.search(r"^@@", section, flags=re.MULTILINE)):
+        if not section.startswith("diff --git "):
             continue
-        # The `diff --git` line is ambiguous when a path contains " b/". Git ends a path with spaces in a tab.
-        header = section[: hunks.start()]
-        if path := _NEW_PATH.search(header) or _OLD_PATH.search(header):
-            patches[unquote_git_path(path[1])[2:]] = section[hunks.start() :]
-    return patches
+        hunks = re.search(r"^@@", section, flags=re.MULTILINE)
+        header = section[: hunks.start()] if hunks else section
+        patch = section[hunks.start() :] if hunks else None
+        old = header_path(header, _OLD_PATH, "from")
+        new = header_path(header, _NEW_PATH, "to")
+        if re.search(r"^new file mode ", header, flags=re.MULTILINE):
+            status: FileStatus = "added"
+        elif re.search(r"^deleted file mode ", header, flags=re.MULTILINE):
+            status = "removed"
+        elif re.search(r"^rename from ", header, flags=re.MULTILINE):
+            status = "renamed"
+        else:
+            status = "modified"
+        lines = patch.split("\n") if patch else []
+        files.append(
+            CommitFile(
+                filename=new or old or diff_git_path(section),
+                status=status,
+                patch=patch,
+                additions=sum(line.startswith("+") for line in lines),
+                deletions=sum(line.startswith("-") for line in lines),
+                previous_filename=old if status == "renamed" else None,
+            )
+        )
+    return files
+
+
+def header_path(header: str, pattern: re.Pattern[str], rename: Literal["from", "to"]) -> str | None:
+    # The `diff --git` line is ambiguous when a path contains " b/". Git ends a path with spaces in a tab.
+    if match := pattern.search(header):
+        return unquote_git_path(match[1])[2:]
+    if match := re.search(rf"^rename {rename} (.*)$", header, flags=re.MULTILINE):
+        return unquote_git_path(match[1])
+    return None
+
+
+def diff_git_path(section: str) -> str:
+    """Read the path from a `diff --git` line whose sides match, as in a binary or mode-only change."""
+    line = section.split("\n", 1)[0].removeprefix("diff --git ")
+    if quoted := re.match(_QUOTED, line):
+        return unquote_git_path(quoted[0])[2:]
+    return line[2 : (len(line) - 3) // 2 + 1]
 
 
 def map_author(raw: dict[str, Any]) -> Author:

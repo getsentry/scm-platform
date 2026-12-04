@@ -367,6 +367,8 @@ class Installation(TypedDict):
 class GitRepository(TypedDict):
     """Information about a git repository at an SCM provider."""
 
+    # The provider's stable ID for the repository, in the same form as `Repository.external_id`.
+    external_id: str
     full_name: str
     default_branch: str
     clone_url: str
@@ -1373,6 +1375,16 @@ class CreateGitCommitProtocol(Protocol):
 
 
 @runtime_checkable
+class FileExistsProtocol(Protocol):
+    def file_exists(
+        self,
+        path: str,
+        ref: str,
+        request_options: RequestOptions | None = None,
+    ) -> bool: ...
+
+
+@runtime_checkable
 class GetFileContentProtocol(Protocol):
     def get_file_content(
         self,
@@ -1701,6 +1713,7 @@ ALL_PROTOCOLS = (
     DeletePullRequestReviewReactionProtocol,
     DeleteReviewCommentReactionProtocol,
     DownloadArchiveProtocol,
+    FileExistsProtocol,
     GetAppInstallationProtocol,
     GetAuthenticatedActorProtocol,
     GetArchiveLinkProtocol,
