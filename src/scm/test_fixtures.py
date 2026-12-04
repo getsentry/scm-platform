@@ -2033,6 +2033,7 @@ class BaseTestInstallationProvider(InstallationProvider):
         return ActionResult(
             data=GitRepository(
                 full_name=full_name,
+                external_id=str(raw["id"]),
                 default_branch=raw["default_branch"],
                 clone_url=raw["clone_url"],
                 private=raw["private"],
