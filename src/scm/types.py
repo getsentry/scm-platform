@@ -356,6 +356,14 @@ class Repository(TypedDict):
     path: NotRequired[str | None]
 
 
+class Installation(TypedDict):
+    """Identifies a Sentry integration installed on an organization."""
+
+    id: int
+    is_active: bool
+    provider_name: ProviderName
+
+
 class GitRepository(TypedDict):
     """Information about a git repository at an SCM provider."""
 
@@ -806,6 +814,25 @@ class ListRepositoriesProtocol(Protocol):
         pagination: PaginationParams | None = None,
         request_options: RequestOptions | None = None,
     ) -> PaginatedActionResult[list[GitRepository]]: ...
+
+
+@runtime_checkable
+class SearchRepositoriesProtocol(Protocol):
+    def search_repositories(
+        self,
+        query: str,
+        pagination: PaginationParams | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> PaginatedActionResult[list[GitRepository]]: ...
+
+
+@runtime_checkable
+class GetRepositoryByNameProtocol(Protocol):
+    def get_repository_by_name(
+        self,
+        full_name: str,
+        request_options: RequestOptions | None = None,
+    ) -> ActionResult[GitRepository]: ...
 
 
 # Issue Protocols
@@ -1750,6 +1777,12 @@ ALL_PROTOCOLS = (
     UpdateReviewCommentProtocol,
 )
 
+ALL_INSTALLATION_PROTOCOLS = (
+    GetRepositoryByNameProtocol,
+    ListRepositoriesProtocol,
+    SearchRepositoriesProtocol,
+)
+
 type CredentialsSet = str
 
 
@@ -1792,6 +1825,12 @@ class Provider(ApiClient, Protocol):
 
     organization_id: int
     repository: Repository
+
+
+class InstallationProvider(ApiClient, Protocol):
+    """A provider for an integration's operations that don't need a repository, like listing its repositories."""
+
+    organization_id: int  # Sentry's organization id, not the provider's
 
 
 @dataclasses.dataclass(frozen=True)

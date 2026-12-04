@@ -98,6 +98,7 @@ from scm.types import (
     GetPullRequestUrlProtocol,
     GetReadmeProtocol,
     GetRepositoryAssigneesProtocol,
+    GetRepositoryByNameProtocol,
     GetRepositoryLabelsProtocol,
     GetRepositoryProtocol,
     GetRepositoryTopicsProtocol,
@@ -143,6 +144,7 @@ from scm.types import (
     ReviewEvent,
     ReviewSide,
     ReviewThread,
+    SearchRepositoriesProtocol,
     UpdateAndCollapsePullRequestCommentProtocol,
     UpdateBranchProtocol,
     UpdateCheckRunProtocol,
@@ -222,6 +224,25 @@ def list_repositories(
 ) -> PaginatedActionResult[list[GitRepository]]:
     """List all repositories accessible to the integration."""
     return scm.list_repositories(pagination, request_options)
+
+
+def search_repositories(
+    scm: SearchRepositoriesProtocol,
+    query: str,
+    pagination: PaginationParams | None = None,
+    request_options: RequestOptions | None = None,
+) -> PaginatedActionResult[list[GitRepository]]:
+    """List the repositories accessible to the integration whose names contain `query`."""
+    return scm.search_repositories(query, pagination, request_options)
+
+
+def get_repository_by_name(
+    scm: GetRepositoryByNameProtocol,
+    full_name: str,
+    request_options: RequestOptions | None = None,
+) -> ActionResult[GitRepository]:
+    """Get a repository accessible to the integration by its full name, like `workspace/repo`."""
+    return scm.get_repository_by_name(full_name, request_options)
 
 
 def get_issue(
@@ -1247,6 +1268,7 @@ __all__ = (
     "get_readme",
     "get_repository",
     "get_repository_assignees",
+    "get_repository_by_name",
     "get_repository_user_permission",
     "get_repository_labels",
     "get_repository_topics",
@@ -1265,6 +1287,7 @@ __all__ = (
     "minimize_comment",
     "resolve_review_thread",
     "request_review",
+    "search_repositories",
     "update_and_collapse_pull_request_comment",
     "update_branch",
     "update_check_run",

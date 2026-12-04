@@ -1,6 +1,8 @@
 from collections.abc import Callable, Iterator
 
 from scm.errors import (
+    InstallationInactive,
+    InstallationNotFound,
     ProviderNotFound,
     RepositoryInactive,
     RepositoryNotFound,
@@ -8,7 +10,17 @@ from scm.errors import (
     SCMError,
     UnhandledException,
 )
-from scm.types import PaginatedActionResult, PaginationParams, Provider, Referrer, Repository, RepositoryId
+from scm.types import (
+    ApiClient,
+    Installation,
+    InstallationProvider,
+    PaginatedActionResult,
+    PaginationParams,
+    Provider,
+    Referrer,
+    Repository,
+    RepositoryId,
+)
 
 
 def iter_all_pages[T](
@@ -57,8 +69,28 @@ def initialize_provider(
     return provider
 
 
+def initialize_installation_provider(
+    organization_id: int,
+    integration_id: int,
+    *,
+    fetch_installation: Callable[[int, int], Installation | None],
+    fetch_installation_provider: Callable[[int, Installation], InstallationProvider | None],
+) -> InstallationProvider:
+    installation = fetch_installation(organization_id, integration_id)
+    if not installation:
+        raise InstallationNotFound(organization_id=organization_id, integration_id=integration_id)
+    if not installation["is_active"]:
+        raise InstallationInactive(organization_id=organization_id, integration_id=integration_id)
+
+    provider = fetch_installation_provider(organization_id, installation)
+    if provider is None:
+        raise ProviderNotFound()
+
+    return provider
+
+
 def exec_provider_fn[T](
-    provider: Provider,
+    provider: ApiClient,
     *,
     referrer: Referrer = "shared",
     provider_fn: Callable[[], T],

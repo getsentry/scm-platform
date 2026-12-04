@@ -1,10 +1,18 @@
 import pytest
 
+from scm import actions
 from scm.errors import SCMCodedError
-from scm.facade import Facade
+from scm.facade import Facade, InstallationFacade
 from scm.manager import SourceCodeManager
-from scm.test_fixtures import BaseTestProvider
-from scm.types import Repository
+from scm.test_fixtures import BaseTestInstallationProvider, BaseTestProvider
+from scm.types import (
+    GetBranchProtocol,
+    GetRepositoryByNameProtocol,
+    Installation,
+    ListRepositoriesProtocol,
+    Repository,
+    SearchRepositoriesProtocol,
+)
 
 
 def make_repository(**overrides) -> Repository:
@@ -121,3 +129,91 @@ class TestMakeFromRepositoryId:
         )
 
         assert isinstance(result, Facade)
+
+
+def make_installation(**overrides) -> Installation:
+    defaults: Installation = {"id": 1, "is_active": True, "provider_name": "github"}
+    return {**defaults, **overrides}  # type: ignore[typeddict-item]
+
+
+class TestMakeInstallationClient:
+    def test_make_installation_client(self):
+        installation = make_installation()
+        provider = BaseTestInstallationProvider()
+        fetched = []
+
+        result = SourceCodeManager.make_installation_client(
+            organization_id=1,
+            integration_id=1,
+            referrer="test-referrer",
+            fetch_installation=lambda org, iid: fetched.append((org, iid)) or installation,
+            fetch_installation_provider=lambda org, i: provider if i is installation else None,
+            record_count=mock_record_count,
+        )
+
+        assert fetched == [(1, 1)]
+        assert isinstance(result, InstallationFacade)
+        assert result.provider is provider
+        assert result.referrer == "test-referrer"
+        assert isinstance(result, ListRepositoriesProtocol)
+        assert isinstance(result, SearchRepositoriesProtocol)
+        assert isinstance(result, GetRepositoryByNameProtocol)
+        assert not isinstance(result, GetBranchProtocol)
+
+    def test_dispatches_actions_and_records_counts(self):
+        counts = []
+        scm = SourceCodeManager.make_installation_client(
+            organization_id=1,
+            integration_id=1,
+            fetch_installation=lambda org, iid: make_installation(),
+            fetch_installation_provider=lambda org, i: BaseTestInstallationProvider(),
+            record_count=lambda name, value, tags: counts.append((name, tags)),
+        )
+        assert isinstance(scm, SearchRepositoriesProtocol)
+        assert isinstance(scm, GetRepositoryByNameProtocol)
+
+        assert [r["full_name"] for r in actions.search_repositories(scm, "test-repo")["data"]] == ["test-org/test-repo"]
+        assert actions.search_repositories(scm, "missing")["data"] == []
+        assert actions.get_repository_by_name(scm, "test-org/other")["data"]["full_name"] == "test-org/other"
+        assert ("sentry.scm.actions.success_by_provider", {"provider": "BaseTestInstallationProvider"}) in counts
+
+    def test_repository_client_has_no_installation_methods(self):
+        scm = SourceCodeManager.make_client(
+            organization_id=1,
+            repository_id=1,
+            fetch_repository=lambda org, rid: make_repository(),
+            fetch_provider=lambda org, r: BaseTestProvider(),
+            record_count=mock_record_count,
+        )
+        assert not isinstance(scm, SearchRepositoriesProtocol)
+        assert not isinstance(scm, GetRepositoryByNameProtocol)
+
+    def test_installation_not_found_raises(self):
+        with pytest.raises(SCMCodedError, check=lambda e: e.code == "installation_not_found"):
+            SourceCodeManager.make_installation_client(
+                organization_id=1,
+                integration_id=1,
+                fetch_installation=lambda org, iid: None,
+                fetch_installation_provider=lambda org, i: BaseTestInstallationProvider(),
+                record_count=mock_record_count,
+            )
+
+    def test_inactive_installation_raises(self):
+        with pytest.raises(SCMCodedError, check=lambda e: e.code == "installation_inactive"):
+            SourceCodeManager.make_installation_client(
+                organization_id=1,
+                integration_id=1,
+                fetch_installation=lambda org, iid: make_installation(is_active=False),
+                fetch_installation_provider=lambda org, i: BaseTestInstallationProvider(),
+                record_count=mock_record_count,
+            )
+
+    def test_provider_not_found_raises(self):
+        with pytest.raises(SCMCodedError, check=lambda e: e.code == "provider_not_found"):
+            SourceCodeManager.make_installation_client(
+                organization_id=1,
+                integration_id=1,
+                fetch_installation=lambda org, iid: make_installation(),
+                fetch_installation_provider=lambda org, i: None,
+                record_count=mock_record_count,
+            )

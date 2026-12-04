@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
-from scm.facade import Facade
-from scm.helpers import initialize_provider
+from scm.facade import Facade, InstallationFacade
+from scm.helpers import initialize_installation_provider, initialize_provider
 from scm.rpc.client import (
     SCM_API_URL,
     RequestsSession,
@@ -11,7 +11,7 @@ from scm.rpc.client import (
 from scm.rpc.client import fetch_provider as fetch_proxy_provider
 from scm.rpc.client import fetch_repository as fetch_proxy_repository
 from scm.secret import Secret
-from scm.types import Provider, Referrer, Repository, RepositoryId
+from scm.types import Installation, InstallationProvider, Provider, Referrer, Repository, RepositoryId
 
 
 class SourceCodeManager(Facade):
@@ -32,6 +32,29 @@ class SourceCodeManager(Facade):
                 repository_id,
                 fetch_repository=fetch_repository,
                 fetch_provider=fetch_provider,
+            ),
+            referrer=referrer,
+            record_count=record_count,
+        )
+
+    @classmethod
+    def make_installation_client(
+        cls,
+        organization_id: int,
+        integration_id: int,
+        *,
+        referrer: Referrer = "shared",
+        fetch_installation: Callable[[int, int], Installation | None],
+        fetch_installation_provider: Callable[[int, Installation], InstallationProvider | None],
+        record_count: Callable[[str, int, dict[str, str]], None],
+    ) -> InstallationFacade:
+        """Make a client for an integration's operations that don't need a repository."""
+        return InstallationFacade(
+            initialize_installation_provider(
+                organization_id,
+                integration_id,
+                fetch_installation=fetch_installation,
+                fetch_installation_provider=fetch_installation_provider,
             ),
             referrer=referrer,
             record_count=record_count,

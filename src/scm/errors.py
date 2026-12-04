@@ -12,6 +12,8 @@ type ErrorCode = Literal[
     "git_route_not_supported",
     "git_token_rejected",
     "git_token_unavailable",
+    "installation_inactive",
+    "installation_not_found",
     "malformed_external_id",
     "missing_repository_path",
     "path_is_directory",
@@ -61,6 +63,8 @@ ERROR_CODES: dict[ErrorCode, str] = {
     "git_route_not_supported": "The request is not a git fetch or push.",
     "git_token_rejected": "The provider rejected Sentry's credentials for the repository.",
     "git_token_unavailable": "No provider token could be obtained for the repository.",
+    "installation_inactive": "An integration was found but it is inactive.",
+    "installation_not_found": "An integration could not be found for your organization.",
     "malformed_external_id": "The repository's external ID was malformed.",
     "missing_repository_path": "No path was given for the repository.",
     "path_is_directory": "The requested path is a directory, not a file.",
@@ -206,6 +210,14 @@ class GitTokenRejected(GitSCMCodedError):
 
 class GitTokenUnavailable(GitSCMCodedError):
     code = "git_token_unavailable"
+
+
+class InstallationInactive(SCMCodedError):
+    code = "installation_inactive"
+
+
+class InstallationNotFound(SCMCodedError):
+    code = "installation_not_found"
 
 
 class MalformedExternalId(SCMCodedError):

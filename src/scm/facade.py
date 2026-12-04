@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable
-from typing import Any, Self, cast
+from typing import Any, ClassVar, Self, cast
 
 from scm.helpers import exec_provider_fn
-from scm.types import ALL_PROTOCOLS, Provider, Referrer
+from scm.types import ALL_INSTALLATION_PROTOCOLS, ALL_PROTOCOLS, ApiClient, InstallationProvider, Provider, Referrer
 
 
 def _protocol_attrs(proto: object) -> tuple[str, ...]:
@@ -12,10 +12,10 @@ def _protocol_attrs(proto: object) -> tuple[str, ...]:
     return cast(tuple[str, ...], getattr(proto, "__protocol_attrs__", ()))
 
 
-def _facade_type_for_provider_class(cls: type[Facade], provider_cls: type[Provider]) -> type[Facade]:
+def _facade_type_for_provider_class(cls: type[BaseFacade], provider_cls: type[ApiClient]) -> type[BaseFacade]:
     """Build (and cache) one facade subclass per implementation class."""
     methods: dict[str, Any] = {}
-    for proto in ALL_PROTOCOLS:
+    for proto in cls.protocols:
         protocol_attrs = _protocol_attrs(proto)
         if all(hasattr(provider_cls, attr) for attr in protocol_attrs):
             for attr in protocol_attrs:
@@ -26,7 +26,7 @@ def _facade_type_for_provider_class(cls: type[Facade], provider_cls: type[Provid
     return type(f"FacadeFor{provider_cls.__name__}", (cls,), methods)
 
 
-class Facade:
+class BaseFacade[P: ApiClient]:
     # `Facade` itself declares no capability methods, so MyPy rejects direct
     # calls like `facade.create_issue_comment()` and forces `isinstance` guards.
     #
@@ -37,11 +37,12 @@ class Facade:
     #
     # After the isinstance guard MyPy narrows `facade` to `Facade & Protocol`
     # and statically validates method calls.
-    provider: Provider
+    protocols: ClassVar[tuple[type, ...]]
+    provider: P
 
     def __new__(
         cls,
-        provider: Provider,
+        provider: P,
         *,
         referrer: Referrer = "shared",
         record_count: Callable[[str, int, dict[str, str]], None],
@@ -50,7 +51,7 @@ class Facade:
 
     def __init__(
         self,
-        provider: Provider,
+        provider: P,
         *,
         referrer: Referrer = "shared",
         record_count: Callable[[str, int, dict[str, str]], None],
@@ -67,7 +68,7 @@ class Facade:
     def delegator(name: str) -> Callable[..., Any]:
         """Return a method that forwards calls to self.provider.<name>."""
 
-        def method(self: Facade, *args: Any, **kwargs: Any) -> Any:
+        def method(self: BaseFacade[ApiClient], *args: Any, **kwargs: Any) -> Any:
             return exec_provider_fn(
                 self.provider,
                 referrer=self.referrer,
@@ -76,3 +77,13 @@ class Facade:
             )
 
         return method
+
+
+class Facade(BaseFacade[Provider]):
+    protocols = ALL_PROTOCOLS
+
+
+class InstallationFacade(BaseFacade[InstallationProvider]):
+    """Dispatches to a provider that's scoped to an integration rather than one of its repositories."""
+
+    protocols = ALL_INSTALLATION_PROTOCOLS
