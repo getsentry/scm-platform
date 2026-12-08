@@ -7,9 +7,12 @@ the repository's forks. So under such rules GitServer:
 - Answers ``ls-refs`` itself with ``HEAD`` and the covered branches and tags (``refs_request``), and drops what it
   refuses from the provider's list of capabilities.
 - Refuses a ``want`` that isn't the current tip of a covered branch or tag, or the object a covered tag points to.
-- Refuses what reaches past the wants: a ``deepen`` without limit, and ``deepen-relative`` before git 2.54, under
-  which upload-pack deepens commits the client names as shallow. Also ``want-ref``, ``packfile-uris``, server
-  options, sparse and combined filters, and every command but ``ls-refs`` and ``fetch``.
+- Relays a ``deepen`` without limit, which git fetch --unshallow sends, as the largest finite depth. Under a depth
+  without limit, upload-pack deepens every commit the client names as shallow, and under a finite one only those the
+  wants reach.
+- Refuses what reaches past the wants: ``deepen-relative`` before git 2.54, under which upload-pack deepens commits
+  the client names as shallow. Also ``want-ref``, ``packfile-uris``, server options, sparse and combined filters, and
+  every command but ``ls-refs`` and ``fetch``.
 
 ``have``, ``shallow`` and ``thin-pack`` pass, since git sends them on ordinary fetches and the endpoint can't tell
 which objects the covered refs reach. They do tell a client about an object it names by full id: upload-pack
@@ -29,7 +32,13 @@ from typing import NamedTuple
 
 from scm.errors import GitMalformedRequestBody
 from scm.git.fetch.headers import header_values, replacing_header, without_header
-from scm.git.fetch.policy import INFINITE_DEPTH, check_arguments, check_capabilities, check_wants
+from scm.git.fetch.policy import (
+    INFINITE_DEPTH,
+    check_arguments,
+    check_capabilities,
+    check_wants,
+    with_finite_depth,
+)
 from scm.git.fetch.request import (
     MAX_REQUEST_LENGTH,
     Command,
@@ -144,7 +153,7 @@ def check_fetch(
     # Without it, git fetch asks for the covered tags it follows by name, though a single-branch clone gets them only
     # on its first fetch. check_capabilities has refused include-tag as a capability, so any line left is an argument.
     relayed = b"".join(
-        b"%04x" % line if isinstance(line, int) else pkt(line)
+        b"%04x" % line if isinstance(line, int) else pkt(with_finite_depth(line))
         for line in request.lines
         if line not in (b"include-tag", b"include-tag\n")
     )
