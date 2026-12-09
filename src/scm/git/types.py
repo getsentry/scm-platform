@@ -89,10 +89,9 @@ class FetchRule(_RefRule, frozen=True, tag="fetch", tag_field="operation"):
 
     Under rules that name refs, the holder sees every branch but only the covered tags, fetches only the current tips of
     the covered branches and tags and the history behind them, and fetches in git protocol version 2 only.
-    ``scm.git.fetch`` says what else that rules out, such as ``git fetch --unshallow`` and fetching a commit by its id.
-    A push rule for the same repository lets the holder make any object it can name part of a covered branch, and the
-    holder can name the tip of every branch, so these rules keep the holder to the covered branches only if it has no
-    push rule for the repository.
+    ``scm.git.fetch`` says what else that rules out, such as fetching a commit by its id. A push rule for the same
+    repository lets the holder make any object it can name part of a covered branch, and the holder can name the tip of
+    every branch, so these rules keep the holder to the covered branches only if it has no push rule for the repository.
     """
 
     any_object: bool = False
