@@ -1127,6 +1127,17 @@ class TestFetchRules:
         ]
         assert recorder.errors[0][1]["operation"] == "fetch"
 
+    def test_unshallow_reaches_the_provider_with_a_finite_depth(self):
+        # git fetch --unshallow. Under a finite depth, upload-pack doesn't deepen a forged shallow commit the wants
+        # don't reach.
+        body = make_fetch_body("fetch", f"want {MAIN}", f"shallow {SECRET}", "deepen 2147483647", "done")
+        with branch_rules_upstream() as (_, recorder, server, upstream_requests):
+            assert b"".join(upload_pack(server, body).content) == PACK_RESPONSE
+        assert upstream_requests[-1].body == make_fetch_body(
+            "fetch", f"want {MAIN}", f"shallow {SECRET}", "deepen 2147483646", "done"
+        )
+        assert [name for name, _ in recorder.counts] == ["sentry.scm.git.request.succeeded"]
+
     def test_refused_argument_never_reaches_the_provider(self):
         recorder = Recorder()
         server = make_server(recorder)
