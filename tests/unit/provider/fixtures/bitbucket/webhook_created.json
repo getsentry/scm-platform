@@ -1,0 +1,46 @@
+{
+  "body": {
+    "active": true,
+    "created_at": "2026-12-03T23:25:55.591557910Z",
+    "description": "sentry-test-hook",
+    "events": [
+      "pullrequest:fulfilled",
+      "repo:push"
+    ],
+    "history_enabled": false,
+    "links": {
+      "self": {
+        "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/test-repo/hooks/%7B8f3c2a71-5b0e-4d2a-9c41-0e7d6b5a4f10%7D"
+      }
+    },
+    "read_only": false,
+    "secret_set": true,
+    "skip_cert_verification": false,
+    "source": null,
+    "subject": {
+      "full_name": "test-workspace/test-repo",
+      "links": {
+        "avatar": {
+          "href": "https://bytebucket.org/ravatar/%7B06cc78f5-9826-41c4-9bac-b4f44ca67ef4%7D?ts=default"
+        },
+        "html": {
+          "href": "https://bitbucket.org/test-workspace/test-repo"
+        },
+        "self": {
+          "href": "https://api.bitbucket.org/2.0/repositories/test-workspace/test-repo"
+        }
+      },
+      "name": "test-repo",
+      "type": "repository",
+      "uuid": "{06cc78f5-9826-41c4-9bac-b4f44ca67ef4}"
+    },
+    "type": "webhook_subscription",
+    "url": "https://example.com/sentry-test-hook",
+    "uuid": "{8f3c2a71-5b0e-4d2a-9c41-0e7d6b5a4f10}"
+  },
+  "headers": {
+    "Content-Type": "application/json; charset=utf-8",
+    "location": "https://api.bitbucket.org/2.0/repositories/test-workspace/test-repo/hooks/%7B8f3c2a71-5b0e-4d2a-9c41-0e7d6b5a4f10%7D"
+  },
+  "status": 201
+}

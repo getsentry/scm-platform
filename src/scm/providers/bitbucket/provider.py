@@ -63,7 +63,9 @@ from scm.types import (
     PullRequestFile,
     PullRequestState,
     Repository,
+    RepositoryWebhook,
     RequestOptions,
+    ResourceId,
     ReviewThread,
     ReviewThreadComment,
     TreeEntry,
@@ -184,6 +186,7 @@ class BitbucketInstallationProvider:
         pagination: PaginationParams | None = None,
         request_options: RequestOptions | None = None,
         allow_redirects: bool | None = None,
+        cursor_param: str = "page",
     ) -> requests.Response:
         options = request_options or {}
         params = dict(params or {})
@@ -192,7 +195,7 @@ class BitbucketInstallationProvider:
                 params["pagelen"] = str(min(per_page, MAX_PAGE_SIZE))
             cursor = pagination.get("cursor")
             if cursor and cursor != FIRST_PAGE_CURSOR:
-                params["page"] = cursor
+                params[cursor_param] = cursor
 
         return self.request(
             "GET",
@@ -290,6 +293,38 @@ class BitbucketProvider(BitbucketInstallationProvider):
         response = self.get(f"/2.0/repositories/{self.repository_path}")
         scopes = parse_scopes(response.headers.get("x-oauth-scopes", ""))
         return map_action(response, lambda _: map_app_installation(scopes))
+
+    def list_repository_webhooks(
+        self,
+        pagination: PaginationParams | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> PaginatedActionResult[list[RepositoryWebhook]]:
+        # Bitbucket pages hooks with an opaque `next` token and ignores `page`.
+        response = self.get(
+            self._hooks_path(), pagination=pagination, request_options=request_options, cursor_param="next"
+        )
+        return map_paginated_action(response, map_webhook, cursor_param="next")
+
+    def create_repository_webhook(
+        self,
+        url: str,
+        events: list[str],
+        secret: str | None = None,
+        name: str | None = None,
+    ) -> ActionResult[RepositoryWebhook]:
+        data: dict[str, Any] = {"url": url, "events": events, "active": True}
+        if secret is not None:
+            data["secret"] = secret
+        # Bitbucket calls a webhook's label its description.
+        if name is not None:
+            data["description"] = name
+        return map_action(self.post(self._hooks_path(), data=data), map_webhook)
+
+    def delete_repository_webhook(self, webhook_id: ResourceId) -> None:
+        self.delete(f"{self._hooks_path()}/{quote(webhook_id, safe='')}")
+
+    def _hooks_path(self) -> str:
+        return f"/2.0/repositories/{self.repository_path}/hooks"
 
     def get_git_remote(self) -> GitRemote:
         return GitRemote(url=f"{self._web_base_url}/{self.repository_path}.git", basic_auth_username="x-token-auth")
@@ -1100,6 +1135,10 @@ def map_repository(raw: dict[str, Any]) -> GitRepository:
     )
 
 
+def map_webhook(raw: dict[str, Any]) -> RepositoryWebhook:
+    return RepositoryWebhook(id=raw["uuid"], url=raw["url"], events=raw["events"], active=raw["active"])
+
+
 def _is_listing(response: requests.Response) -> bool:
     # File bodies come back as text/plain or their own media type, even for JSON files.
     return response.headers.get("content-type", "").startswith("application/json")
@@ -1440,11 +1479,11 @@ def map_review_threads(comments: list[dict[str, Any]]) -> list[ReviewThread]:
     return threads
 
 
-def next_cursor(raw: dict[str, Any]) -> str | None:
-    """Read the `page` value out of the `next` link, which is a page number or an opaque token."""
+def next_cursor(raw: dict[str, Any], cursor_param: str = "page") -> str | None:
+    """Read the cursor out of the `next` link, which is a page number or an opaque token."""
     if not (next_url := raw.get("next")):
         return None
-    page = parse_qs(urlparse(next_url).query).get("page")
+    page = parse_qs(urlparse(next_url).query).get(cursor_param)
     return page[0] if page else None
 
 
@@ -1462,11 +1501,12 @@ def map_paginated_action[T](
     response: requests.Response,
     fn: Callable[[dict[str, Any]], T],
     keep: Callable[[dict[str, Any]], bool] = lambda _: True,
+    cursor_param: str = "page",
 ) -> PaginatedActionResult[list[T]]:
     raw = response.json()
     return {
         "data": [fn(item) for item in raw.get("values", []) if keep(item)],
         "type": PROVIDER_TYPE,
         "raw": {"data": raw, "headers": dict(response.headers)},
-        "meta": {"next_cursor": next_cursor(raw)},
+        "meta": {"next_cursor": next_cursor(raw, cursor_param)},
     }

@@ -42,6 +42,7 @@ from scm.types import (
     CreatePullRequestProtocol,
     CreatePullRequestReactionProtocol,
     CreatePullRequestReviewReactionProtocol,
+    CreateRepositoryWebhookProtocol,
     CreateReviewCommentFileProtocol,
     CreateReviewCommentProtocol,
     CreateReviewCommentReactionProtocol,
@@ -56,6 +57,7 @@ from scm.types import (
     DeletePullRequestCommentReactionProtocol,
     DeletePullRequestReactionProtocol,
     DeletePullRequestReviewReactionProtocol,
+    DeleteRepositoryWebhookProtocol,
     DeleteReviewCommentReactionProtocol,
     DiffLine,
     DownloadArchiveProtocol,
@@ -121,6 +123,7 @@ from scm.types import (
     ListPullRequestReviewsProtocol,
     ListRepositoriesProtocol,
     ListRepositoryUserPermissionsProtocol,
+    ListRepositoryWebhooksProtocol,
     ListWorkflowJobsProtocol,
     ListWorkflowRunsProtocol,
     MarkPullRequestDraftStateProtocol,
@@ -134,6 +137,7 @@ from scm.types import (
     PullRequestState,
     Reaction,
     ReactionResult,
+    RepositoryWebhook,
     RequestOptions,
     RequestReviewProtocol,
     ResolveReviewThreadProtocol,
@@ -243,6 +247,31 @@ def get_repository_by_name(
 ) -> ActionResult[GitRepository]:
     """Get a repository accessible to the integration by its full name, like `workspace/repo`."""
     return scm.get_repository_by_name(full_name, request_options)
+
+
+def list_repository_webhooks(
+    scm: ListRepositoryWebhooksProtocol,
+    pagination: PaginationParams | None = None,
+    request_options: RequestOptions | None = None,
+) -> PaginatedActionResult[list[RepositoryWebhook]]:
+    """List the webhooks installed on the repository."""
+    return scm.list_repository_webhooks(pagination, request_options)
+
+
+def create_repository_webhook(
+    scm: CreateRepositoryWebhookProtocol,
+    url: str,
+    events: list[str],
+    secret: str | None = None,
+    name: str | None = None,
+) -> ActionResult[RepositoryWebhook]:
+    """Install a webhook that sends the given events to `url`, signed with `secret` when there is one."""
+    return scm.create_repository_webhook(url, events, secret, name)
+
+
+def delete_repository_webhook(scm: DeleteRepositoryWebhookProtocol, webhook_id: ResourceId) -> None:
+    """Delete a webhook from the repository."""
+    return scm.delete_repository_webhook(webhook_id)
 
 
 def get_issue(
@@ -1218,6 +1247,7 @@ __all__ = (
     "create_pull_request_reaction",
     "create_pull_request_review_reaction",
     "create_pull_request",
+    "create_repository_webhook",
     "create_review_comment",
     "create_review_comment_file",
     "create_review_comment_reply",
@@ -1230,6 +1260,7 @@ __all__ = (
     "delete_pull_request_comment",
     "delete_pull_request_reaction",
     "delete_pull_request_review_reaction",
+    "delete_repository_webhook",
     "download_archive",
     "file_exists",
     "get_archive_link",
@@ -1282,6 +1313,7 @@ __all__ = (
     "list_pull_request_reviews",
     "list_repository_user_permissions",
     "list_repositories",
+    "list_repository_webhooks",
     "mark_pull_request_as_draft",
     "mark_pull_request_ready_for_review",
     "minimize_comment",

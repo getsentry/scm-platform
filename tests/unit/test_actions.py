@@ -23,6 +23,7 @@ from scm.actions import (
     create_pull_request_draft,
     create_pull_request_reaction,
     create_pull_request_review_reaction,
+    create_repository_webhook,
     create_review,
     create_review_comment,
     create_review_comment_file,
@@ -36,6 +37,7 @@ from scm.actions import (
     delete_pull_request_comment_reaction,
     delete_pull_request_reaction,
     delete_pull_request_review_reaction,
+    delete_repository_webhook,
     delete_review_comment_reaction,
     download_archive,
     file_exists,
@@ -80,6 +82,7 @@ from scm.actions import (
     get_thread_id_from_review_comment_unique_id,
     get_tree,
     list_check_runs_in_check_suite,
+    list_repository_webhooks,
     mark_pull_request_as_draft,
     mark_pull_request_ready_for_review,
     minimize_comment,
@@ -138,6 +141,10 @@ ALL_ACTIONS: tuple[tuple[Callable[..., Any], dict[str, Any]], ...] = (
     (get_repository_assignees, {}),
     (get_repository_labels, {}),
     (get_repository_topics, {}),
+    # Repository webhooks
+    (list_repository_webhooks, {}),
+    (create_repository_webhook, {"url": "https://example.com/hook", "events": ["push"]}),
+    (delete_repository_webhook, {"webhook_id": "1"}),
     # Pull request
     (get_pull_request, {"pull_request_id": "1"}),
     # Pull request comments
@@ -349,6 +356,14 @@ def _check_authenticated_actor(result: Any) -> None:
     assert result["data"]["id"] == "1"
     assert result["data"]["username"] == "testuser"
     assert result["type"] == "github"
+
+
+def _check_repository_webhooks(result: Any) -> None:
+    assert result["data"] == [{"id": "1", "url": "https://example.com/hook", "events": ["push"], "active": True}]
+
+
+def _check_created_repository_webhook(result: Any) -> None:
+    assert result["data"] == {"id": "1", "url": "https://example.com/hook", "events": ["push"], "active": True}
 
 
 def _check_repository_labels(result: Any) -> None:
@@ -742,6 +757,13 @@ ACTION_TESTS: tuple[tuple[Callable[..., Any], dict[str, Any], Callable[..., Any]
     (get_repository_assignees, {}, _check_repository_assignees),
     (get_repository_labels, {}, _check_repository_labels),
     (get_repository_topics, {}, _check_repository_topics),
+    (list_repository_webhooks, {}, _check_repository_webhooks),
+    (
+        create_repository_webhook,
+        {"url": "https://example.com/hook", "events": ["push"]},
+        _check_created_repository_webhook,
+    ),
+    (delete_repository_webhook, {"webhook_id": "1"}, _check_none),
     (get_pull_request, {"pull_request_id": "1"}, _check_pull_request),
     (
         get_pull_request_comments,
