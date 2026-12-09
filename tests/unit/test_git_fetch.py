@@ -128,6 +128,38 @@ class TestFetchArguments:
         assert request.body.read() == relayed
         assert request.headers["Content-Length"] == str(len(relayed))
 
+    @pytest.mark.parametrize(
+        "depth",
+        [
+            # git fetch --unshallow asks for the depth without limit.
+            "2147483647",
+            # upload-pack reads the depth into an int, so this wraps to the depth without limit.
+            "6442450943",
+        ],
+    )
+    # git sends its deepen line without a newline.
+    @pytest.mark.parametrize("newline", ["", "\n"])
+    def test_depth_without_limit_is_relayed_as_the_largest_depth(self, depth, newline):
+        # Under a depth without limit, upload-pack would deepen a forged shallow commit whatever the wants reach.
+        def body(deepen: str) -> bytes:
+            return (
+                pkt(b"command=fetch\n")
+                + pkt(b"agent=git/2.54.0\n")
+                + b"0001"
+                + pkt(f"want {TIP}\n".encode())
+                + pkt(f"shallow {OTHER}\n".encode())
+                + pkt(f"{deepen}{newline}".encode())
+                + pkt(b"done\n")
+                + b"0000"
+            )
+
+        request = check_fetch(RULES, "POST", POST_HEADERS, io.BytesIO(body(f"deepen {depth}")))
+        assert isinstance(request, Fetch)
+        relayed = body("deepen 2147483646")
+        assert request.body.read() == relayed
+        assert request.headers["Content-Length"] == str(len(relayed))
+        assert request.wants == {TIP}
+
     def test_wants_are_collected(self):
         assert fetch(f"want {TIP}", f"want {OTHER}", f"want {TIP}", "done").wants == {TIP, OTHER}
 
@@ -138,9 +170,6 @@ class TestFetchArguments:
     @pytest.mark.parametrize(
         "argument,detail",
         [
-            ("deepen 2147483647", "deepens history without limit, such as git fetch --unshallow"),
-            # upload-pack reads the depth into an int, so this wraps to the depth without limit.
-            ("deepen 6442450943", "deepens history without limit"),
             ("deepen-relative", "deepens from the client's shallow commits, such as git fetch --deepen"),
             ("want-ref refs/heads/main", "does not relay want-ref"),
             ("packfile-uris https", "does not relay packfile-uris"),
@@ -153,7 +182,7 @@ class TestFetchArguments:
         ],
     )
     def test_refused(self, argument, detail):
-        # A forged shallow commit under a depth without limit or deepen-relative gets its history, whatever the wants.
+        # A forged shallow commit under deepen-relative gets its history, whatever the wants.
         with pytest.raises(FetchRefused, match=detail) as exc_info:
             fetch(f"want {TIP}", f"shallow {OTHER}", argument, "done")
         assert exc_info.value.report == pkt(f"ERR {exc_info.value.detail}\n".encode())

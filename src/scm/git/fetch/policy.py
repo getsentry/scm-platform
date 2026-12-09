@@ -12,8 +12,12 @@ from scm.git.pktline import is_object_id
 from scm.git.types import FetchRule
 
 INFINITE_DEPTH = 2**31 - 1
-"""The depth at which upload-pack unshallows every commit the client names as shallow, and the depth any larger one
-wraps to when upload-pack reads it into an int."""
+"""The depth at which upload-pack deepens every commit the client names as shallow, whether the wants reach it or
+not. upload-pack reads a depth into an int, so a larger one wraps."""
+
+LARGEST_DEPTH = INFINITE_DEPTH - 1
+"""The depth the endpoint relays a ``deepen`` of INFINITE_DEPTH or more with. Under it upload-pack deepens only the
+shallow commits the wants reach, so git fetch --unshallow still gets the whole history of a covered branch."""
 
 REFUSED_COMMANDS = frozenset({b"bundle-uri", b"object-info"})
 """The commands the endpoint takes out of the provider's list of capabilities."""
@@ -73,12 +77,6 @@ def check_arguments(rules: Sequence[FetchRule], arguments: list[str], id_length:
         elif name == "deepen":
             if not _DEPTH.fullmatch(value):
                 raise GitMalformedRequestBody(detail="The fetch's deepen line does not hold a depth git sends.")
-            if int(value) >= INFINITE_DEPTH:
-                raise FetchRefused(
-                    detail="The git endpoint does not relay a fetch that deepens history without limit, such as git "
-                    "fetch --unshallow, under a grant whose fetch rules name branches and tags. Fetch with "
-                    "--depth=<n> instead."
-                )
         elif argument == "deepen-relative":
             raise FetchRefused(
                 detail="The git endpoint does not relay a fetch that deepens from the client's shallow commits, such "
@@ -108,6 +106,16 @@ def check_arguments(rules: Sequence[FetchRule], arguments: list[str], id_length:
         else:
             raise FetchRefused(detail=f"The git endpoint does not relay a fetch with {shown(name)}.")
     return frozenset(wants)
+
+
+def with_finite_depth(line: bytes) -> bytes:
+    """Return a line of a request that ``check_arguments`` accepted, with a ``deepen`` of INFINITE_DEPTH or more made
+    LARGEST_DEPTH."""
+    text = line.removesuffix(b"\n")
+    name, _, value = text.partition(b" ")
+    if name == b"deepen" and int(value) >= INFINITE_DEPTH:
+        return b"deepen %d" % LARGEST_DEPTH + line[len(text) :]
+    return line
 
 
 def check_wants(wants: frozenset[str], tips: frozenset[str]) -> None:
