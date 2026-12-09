@@ -1081,6 +1081,12 @@ def upload_pack(
 
 CLONE = make_fetch_body("fetch", "thin-pack", "ofs-delta", "deepen 4", f"want {MAIN}", "done")
 REFS_REQUEST = refs_request([BRANCH_FETCH], "sha1")
+EVERY_BRANCH = pkt_lines(
+    f"{MAIN} HEAD symref-target:refs/heads/main",
+    f"{MAIN} refs/heads/main",
+    f"{FIX} refs/heads/seer/fix",
+    f"{SECRET} refs/heads/secret",
+)
 
 
 class TestFetchRules:
@@ -1093,9 +1099,7 @@ class TestFetchRules:
             fetched = upload_pack(server, CLONE)
             # The provider's bundle-uri is left out, so git doesn't ask for it.
             assert b"".join(capabilities.content) == pkt_lines(*CAPABILITY_LINES)
-            assert b"".join(listed.content) == pkt_lines(
-                f"{MAIN} HEAD symref-target:refs/heads/main", f"{MAIN} refs/heads/main", f"{FIX} refs/heads/seer/fix"
-            )
+            assert b"".join(listed.content) == EVERY_BRANCH
             assert b"".join(fetched.content) == PACK_RESPONSE
         # The relay's own ls-refs answered the client's, and listed the tips again before the fetch went on, as the
         # client sent it.
@@ -1114,7 +1118,8 @@ class TestFetchRules:
             assert response.status_code == 200
             assert response.headers["Content-Type"] == "application/x-git-upload-pack-result"
             report = b"".join(response.content)
-        assert f"ERR The git grant does not allow fetching {SECRET}: it is not the tip".encode() in report
+        refusal = f"ERR The git grant does not cover the branch secret, so it does not allow fetching its tip {SECRET}."
+        assert refusal.encode() in report
         # Only the relay's ls-refs reached the provider.
         assert [received.body for received in upstream_requests] == [REFS_REQUEST]
         assert recorder.counts == [
@@ -1133,14 +1138,19 @@ class TestFetchRules:
         assert recorder.token_lookups == []
         server.relay.forward.assert_not_called()  # type: ignore[attr-defined]
 
-    def test_ls_refs_lists_covered_refs_whatever_the_client_asks(self):
-        with branch_rules_upstream() as (_, _, server, upstream_requests):
-            body = make_fetch_body("ls-refs", "ref-prefix refs/heads/secret", "exclude refs/heads/main")
+    def test_ls_refs_lists_every_branch_whatever_the_client_asks(self):
+        with branch_rules_upstream() as (provider, _, server, upstream_requests):
+            provider.refs["refs/tags/v1"] = "e" * 40
+            body = make_fetch_body("ls-refs", "ref-prefix refs/heads/main", "exclude refs/heads/main")
             listed = upload_pack(server, body)
-            assert b"".join(listed.content) == pkt_lines(
-                f"{MAIN} HEAD symref-target:refs/heads/main", f"{MAIN} refs/heads/main", f"{FIX} refs/heads/seer/fix"
-            )
+            assert b"".join(listed.content) == EVERY_BRANCH
         assert [received.body for received in upstream_requests] == [REFS_REQUEST]
+
+    def test_have_of_a_tip_the_rules_dont_cover_never_reaches_the_provider(self):
+        with branch_rules_upstream() as (_, _, server, upstream_requests):
+            body = make_fetch_body("fetch", f"want {MAIN}", f"have {SECRET}", f"have {FIX}", "done")
+            assert b"".join(upload_pack(server, body).content) == PACK_RESPONSE
+        assert upstream_requests[-1].body == make_fetch_body("fetch", f"want {MAIN}", f"have {FIX}", "done")
 
     def test_compressed_request_goes_on_decompressed(self):
         body = gzip.compress(CLONE)

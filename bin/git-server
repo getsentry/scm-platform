@@ -69,10 +69,12 @@ Checks:
         for credentials
       - a repository the token cannot see fails with the provider's own
         message, which the relay passes on
-      - under a grant to fetch the default branch only, ls-remote lists that
-        branch and HEAD, a shallow clone succeeds, and fetching an older
-        commit by id or fetching with --unshallow is refused, where the
-        branch's history is long enough to try them
+      - under a grant to fetch the default branch only, ls-remote lists every
+        branch and HEAD, a shallow clone succeeds and fetches again, fetching
+        another branch is refused with its name, and fetching an older commit
+        by id or fetching with --unshallow is refused, where the repository has
+        another branch and the default branch's history is long enough to try
+        them
     With --push it also commits a 256 KiB file, pushes it with a push grant for
     a new branch, sending the pack chunked as git does for a large push, then
     tags the commit under the same grant. It checks that the grant can neither
@@ -590,7 +592,7 @@ class Checks:
         return 1 if self.failures else 0
 
     def check_branch_fetch(self, fetch_grant: str) -> None:
-        """Check that a grant to fetch only the default branch sees and fetches nothing else."""
+        """Check that a grant to fetch only the default branch sees every branch and fetches nothing else."""
         server = self.start()
         try:
             url = f"{server.url}/{self.backend.repository['name']}.git"
@@ -603,14 +605,33 @@ class Checks:
                 self.args.private_key,
                 FetchRule(repository=self.backend.repository_id, branches=[default.removeprefix("refs/heads/")]),
             )
+            branches = self.git(fetch_grant, "ls-remote", "--heads", url)
+            tips = dict(reversed(line.split("\t")) for line in branches.stdout.splitlines() if "\t" in line)
             listed = self.git(grant, "ls-remote", url)
             names = {line.split("\t")[1] for line in listed.stdout.splitlines() if "\t" in line}
-            self.check("ls-remote with a branch fetch grant lists only that branch", listed, names == {"HEAD", default})
+            self.check(
+                "ls-remote with a branch fetch grant lists every branch and no tag",
+                listed,
+                default in tips and names == {"HEAD", *tips},
+            )
             clone = self.workdir / "branch-clone"
             if not self.expect_success(
                 "shallow clone with a branch fetch grant", self.git(grant, "clone", "--depth=2", url, str(clone))
             ):
                 return
+            self.expect_success("fetch again with a branch fetch grant", self.git(grant, "fetch", cwd=clone))
+            # A branch at the default branch's tip is one the grant may fetch.
+            other = next((ref for ref, tip in sorted(tips.items()) if tip != tips.get(default)), None)
+            if other is None:
+                logger.info("skip fetching another branch, as every branch is at the default branch's tip")
+            else:
+                name = other.removeprefix("refs/heads/")
+                self.check(
+                    "fetching a branch the grant does not cover is refused with its name",
+                    result := self.git(grant, "fetch", "origin", name, cwd=clone),
+                    result.returncode != 0
+                    and f"remote error: The git grant does not cover the branch {name}," in result.stderr,
+                )
             # The parent of the clone's oldest commit, which the clone lacks, so git asks the provider for it.
             oldest = self.git(grant, "cat-file", "commit", "HEAD~1", cwd=clone).stdout
             parent = next((line.split()[1] for line in oldest.splitlines() if line.startswith("parent ")), None)

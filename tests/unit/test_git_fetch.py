@@ -128,8 +128,10 @@ class TestFetchArguments:
         assert request.body.read() == relayed
         assert request.headers["Content-Length"] == str(len(relayed))
 
-    def test_wants_are_collected(self):
-        assert fetch(f"want {TIP}", f"want {OTHER}", f"want {TIP}", "done").wants == {TIP, OTHER}
+    def test_wants_and_haves_are_collected(self):
+        request = fetch(f"want {TIP}", f"want {OTHER}", f"want {TIP}", f"have {OLD_ID}", f"have {NEW_ID}", "done")
+        assert request.wants == {TIP, OTHER}
+        assert request.haves == {OLD_ID, NEW_ID}
 
     def test_sha256(self):
         tip = "c" * 64
@@ -329,26 +331,35 @@ class TestCompressed:
 
 class TestCheckWants:
     def test_tips(self):
-        check_wants(fetch(*CLONE).wants, frozenset({TIP, OTHER}))
+        check_wants(fetch(*CLONE).wants, frozenset({TIP, OTHER}), {})
 
     def test_want_that_is_not_a_tip(self):
         with pytest.raises(
             FetchRefused, match=f"does not allow fetching {OTHER}: it is not the tip.*fetch again"
         ) as exc_info:
-            check_wants(fetch(f"want {TIP}", f"want {OTHER}").wants, frozenset({TIP}))
+            check_wants(fetch(f"want {TIP}", f"want {OTHER}").wants, frozenset({TIP}), {})
         assert exc_info.value.code == "git_operation_not_granted"
+
+    def test_tip_of_a_branch_the_rules_dont_cover(self):
+        # The branch is named even when another refused want sorts first, so git doesn't read as if it were missing.
+        wants = fetch(f"want {TIP}", f"want {OLD_ID}", f"want {OTHER}").wants
+        with pytest.raises(
+            FetchRefused,
+            match=f"does not cover the branch build/sdk-3, so it does not allow fetching its tip {OTHER}. Fetch the "
+            "branches the grant covers by name",
+        ):
+            check_wants(wants, frozenset({TIP}), {OTHER: "refs/heads/build/sdk-3"})
 
 
 class TestRefsRequest:
-    def test_listed_refs(self):
+    def test_every_branch_and_the_listed_tags(self):
         rules = [FetchRule(repository=5, branches=["seer/fix", "main"]), FetchRule(repository=5, tags=["v1"])]
         assert refs_request(rules, "sha1") == make_fetch_body(
             "ls-refs",
             "symrefs",
             "peel",
             "ref-prefix HEAD",
-            "ref-prefix refs/heads/main",
-            "ref-prefix refs/heads/seer/fix",
+            "ref-prefix refs/heads/",
             "ref-prefix refs/tags/v1",
             capabilities=("object-format=sha1",),
         )
@@ -372,8 +383,7 @@ class TestRefsRequest:
             "peel",
             "unborn",
             "ref-prefix HEAD",
-            "ref-prefix refs/heads/main",
-            "ref-prefix refs/heads/seer/fix",
+            "ref-prefix refs/heads/",
             capabilities=("object-format=sha1",),
         )
 
@@ -388,28 +398,37 @@ class TestRefsRequest:
 
 
 class TestReadRefs:
-    def test_covered_refs(self):
+    def test_every_branch_and_the_covered_tags(self):
         rules = [*RULES, FetchRule(repository=5, tags=["v1"])]
+        uncovered = "d" * 40
         answer = pkt_lines(
             f"{TIP} HEAD symref-target:refs/heads/main",
             f"{TIP} refs/heads/main",
-            # A prefix also lists names that start with it.
             f"{OTHER} refs/heads/main-old",
+            # A branch the rules don't cover at a covered tip, whose tip the holder may fetch.
+            f"{TIP} refs/heads/release",
             f"{NEW_ID} refs/tags/v1 peeled:{OLD_ID}",
+            # A prefix also lists names that start with it.
+            f"{uncovered} refs/tags/v1.1",
         )
         refs = read_refs(rules, response(answer), "sha1")
         assert refs.lines == [
             f"{TIP} HEAD symref-target:refs/heads/main\n".encode(),
             f"{TIP} refs/heads/main\n".encode(),
+            f"{OTHER} refs/heads/main-old\n".encode(),
+            f"{TIP} refs/heads/release\n".encode(),
             f"{NEW_ID} refs/tags/v1 peeled:{OLD_ID}\n".encode(),
         ]
         assert refs.tips == {TIP, NEW_ID, OLD_ID}
+        assert refs.uncovered == {OTHER: "refs/heads/main-old"}
 
     @pytest.mark.parametrize(
         "head,kept",
         [
             (f"{TIP} HEAD symref-target:refs/heads/main", True),
-            (f"{TIP} HEAD symref-target:refs/heads/secret", False),
+            # Every branch is listed, so HEAD is too, whichever branch it names.
+            (f"{TIP} HEAD symref-target:refs/heads/secret", True),
+            (f"{TIP} HEAD symref-target:refs/tags/v1", False),
             # Without symrefs, nothing says which branch HEAD is.
             (f"{TIP} HEAD", False),
             ("unborn HEAD symref-target:refs/heads/main", True),
@@ -420,6 +439,7 @@ class TestReadRefs:
         assert refs.lines == ([f"{head}\n".encode()] if kept else [])
         # HEAD's tip is its branch's, which the branch's own line lists.
         assert refs.tips == frozenset()
+        assert refs.uncovered == {}
 
     def test_name_that_is_not_utf8(self):
         answer = pkt(TIP.encode() + b" refs/heads/\xff\n") + b"0000"
@@ -557,9 +577,7 @@ class TestRespond:
         upstream = FakeUpstream(response(self.listing))
         body = make_fetch_body("ls-refs", "ref-prefix refs/heads/x", *(["unborn"] if unborn else []))
         answer = respond(RULES, check_fetch(RULES, "POST", self.headers, io.BytesIO(body)), upstream)
-        assert b"".join(answer.content) == pkt_lines(
-            f"{TIP} HEAD symref-target:refs/heads/main", f"{TIP} refs/heads/main"
-        )
+        assert b"".join(answer.content) == self.listing
         assert upstream.sent == [(*self.listed[:4], refs_request(RULES, "sha1", unborn=unborn))]
 
     def test_fetch_of_a_tip_goes_on_once_the_tips_are_listed(self):
@@ -577,10 +595,26 @@ class TestRespond:
         listing = chunks(self.listing)
         upstream = FakeUpstream(RelayResponse(status_code=200, headers={}, content=listing))
         body = make_fetch_body("fetch", f"want {TIP}", f"want {OTHER}", "done")
-        with pytest.raises(FetchRefused, match=f"does not allow fetching {OTHER}"):
+        with pytest.raises(FetchRefused, match=f"does not cover the branch x, .* fetching its tip {OTHER}"):
             respond(RULES, check_fetch(RULES, "POST", self.headers, io.BytesIO(body)), upstream)
         assert upstream.sent == [self.listed]
         assert listing.gi_frame is None
+
+    def test_have_of_a_tip_the_rules_dont_cover_is_dropped(self):
+        # upload-pack would leave out of the pack what the branch shares with the wants.
+        pack = response(b"PACK")
+        upstream = FakeUpstream(response(self.listing), pack)
+        body = make_fetch_body("fetch", f"want {TIP}", f"have {OTHER}", f"have {OLD_ID}", "done")
+        request = check_fetch(RULES, "POST", self.headers, io.BytesIO(body))
+        assert respond(RULES, request, upstream) is pack
+        relayed = make_fetch_body("fetch", f"want {TIP}", f"have {OLD_ID}", "done")
+        assert upstream.sent[1] == (
+            "POST",
+            "git-upload-pack",
+            "",
+            self.headers | {"Content-Length": str(len(relayed))},
+            relayed,
+        )
 
     def test_fetch_without_wants_lists_no_tips(self):
         pack = response(b"0000")
