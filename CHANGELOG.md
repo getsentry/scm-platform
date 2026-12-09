@@ -1,4 +1,14 @@
 # Changelog
+## 4.4.0
+
+### New Features ✨
+
+- (bitbucket) Add repository webhook list, create and delete by @wedamija in [#205](https://github.com/getsentry/scm-platform/pull/205)
+
+### Bug Fixes 🐛
+
+- (git) Relay git fetch --unshallow under branch fetch rules by @vaind and @claude in [#204](https://github.com/getsentry/scm-platform/pull/204)
+
 ## 4.3.0
 
 ### New Features ✨
