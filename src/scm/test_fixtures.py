@@ -50,6 +50,7 @@ from scm.types import (
     ReactionResult,
     Referrer,
     Repository,
+    RepositoryWebhook,
     RequestOptions,
     Review,
     ReviewComment,
@@ -856,6 +857,35 @@ class BaseTestProvider(Provider):
             raw={"headers": None, "data": None},
             meta={},
         )
+
+    def list_repository_webhooks(
+        self,
+        pagination: PaginationParams | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> PaginatedActionResult[list[RepositoryWebhook]]:
+        return PaginatedActionResult(
+            data=[RepositoryWebhook(id="1", url="https://example.com/hook", events=["push"], active=True)],
+            type="github",
+            raw={"headers": None, "data": None},
+            meta=_DEFAULT_PAGINATED_META,
+        )
+
+    def create_repository_webhook(
+        self,
+        url: str,
+        events: list[str],
+        secret: str | None = None,
+        name: str | None = None,
+    ) -> ActionResult[RepositoryWebhook]:
+        return ActionResult(
+            data=RepositoryWebhook(id="1", url=url, events=events, active=True),
+            type="github",
+            raw={"headers": None, "data": None},
+            meta={},
+        )
+
+    def delete_repository_webhook(self, webhook_id: str) -> None:
+        return None
 
     def get_authenticated_actor(self) -> ActionResult[Author]:
         return ActionResult(

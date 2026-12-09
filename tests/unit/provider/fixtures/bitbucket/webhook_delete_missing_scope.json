@@ -1,0 +1,28 @@
+{
+  "body": {
+    "error": {
+      "detail": {
+        "granted": [
+          "read:user:bitbucket",
+          "read:repository:bitbucket",
+          "write:repository:bitbucket",
+          "read:pullrequest:bitbucket",
+          "write:pullrequest:bitbucket",
+          "read:webhook:bitbucket",
+          "write:webhook:bitbucket",
+          "read:workspace:bitbucket",
+          "admin:repository:bitbucket"
+        ],
+        "required": [
+          "delete:webhook:bitbucket"
+        ]
+      },
+      "message": "Your credentials lack one or more required privilege scopes."
+    },
+    "type": "error"
+  },
+  "headers": {
+    "Content-Type": "application/json; charset=utf-8"
+  },
+  "status": 403
+}

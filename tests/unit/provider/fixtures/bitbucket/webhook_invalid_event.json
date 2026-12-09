@@ -1,0 +1,12 @@
+{
+  "body": {
+    "error": {
+      "message": "Not a valid hook"
+    },
+    "type": "error"
+  },
+  "headers": {
+    "Content-Type": "application/json; charset=utf-8"
+  },
+  "status": 400
+}

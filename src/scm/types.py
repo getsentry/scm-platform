@@ -302,6 +302,15 @@ class UserPermissions(TypedDict):
     perms: RepositoryPermission
 
 
+class RepositoryWebhook(TypedDict):
+    """A webhook installed on a repository. `events` are the provider's own event names."""
+
+    id: ResourceId
+    url: str
+    events: list[str]
+    active: bool
+
+
 class RawResult(TypedDict):
     headers: MutableMapping[str, str] | None
     data: Any
@@ -833,6 +842,31 @@ class GetRepositoryByNameProtocol(Protocol):
         full_name: str,
         request_options: RequestOptions | None = None,
     ) -> ActionResult[GitRepository]: ...
+
+
+@runtime_checkable
+class ListRepositoryWebhooksProtocol(Protocol):
+    def list_repository_webhooks(
+        self,
+        pagination: PaginationParams | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> PaginatedActionResult[list[RepositoryWebhook]]: ...
+
+
+@runtime_checkable
+class CreateRepositoryWebhookProtocol(Protocol):
+    def create_repository_webhook(
+        self,
+        url: str,
+        events: list[str],
+        secret: str | None = None,
+        name: str | None = None,
+    ) -> ActionResult[RepositoryWebhook]: ...
+
+
+@runtime_checkable
+class DeleteRepositoryWebhookProtocol(Protocol):
+    def delete_repository_webhook(self, webhook_id: ResourceId) -> None: ...
 
 
 # Issue Protocols
@@ -1698,6 +1732,7 @@ ALL_PROTOCOLS = (
     CreatePullRequestProtocol,
     CreatePullRequestReactionProtocol,
     CreatePullRequestReviewReactionProtocol,
+    CreateRepositoryWebhookProtocol,
     CreateReviewCommentFileProtocol,
     CreateReviewCommentProtocol,
     CreateReviewCommentReactionProtocol,
@@ -1711,6 +1746,7 @@ ALL_PROTOCOLS = (
     DeletePullRequestCommentReactionProtocol,
     DeletePullRequestReactionProtocol,
     DeletePullRequestReviewReactionProtocol,
+    DeleteRepositoryWebhookProtocol,
     DeleteReviewCommentReactionProtocol,
     DownloadArchiveProtocol,
     FileExistsProtocol,
@@ -1760,6 +1796,7 @@ ALL_PROTOCOLS = (
     GetFullTreeProtocol,
     GetTreeProtocol,
     ListRepositoriesProtocol,
+    ListRepositoryWebhooksProtocol,
     ListCheckRunsInCheckSuiteProtocol,
     ListCheckRunsForRefProtocol,
     ListWorkflowRunsProtocol,

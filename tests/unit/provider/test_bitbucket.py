@@ -48,8 +48,10 @@ from scm.types import (
     CreatePullRequestCommentProtocol,
     CreatePullRequestDraftProtocol,
     CreatePullRequestProtocol,
+    CreateRepositoryWebhookProtocol,
     DeleteBranchProtocol,
     DeleteCommitAction,
+    DeleteRepositoryWebhookProtocol,
     FileExistsProtocol,
     GetAppInstallationProtocol,
     GetAuthenticatedActorProtocol,
@@ -80,6 +82,7 @@ from scm.types import (
     GetRepositoryProtocol,
     GetTreeProtocol,
     ListRepositoriesProtocol,
+    ListRepositoryWebhooksProtocol,
     MarkPullRequestDraftStateProtocol,
     MoveCommitAction,
     PullRequestState,
@@ -140,6 +143,9 @@ SUPPORTED_PROTOCOLS = [
     GetRepositoryByNameProtocol,
     ListRepositoriesProtocol,
     SearchRepositoriesProtocol,
+    ListRepositoryWebhooksProtocol,
+    CreateRepositoryWebhookProtocol,
+    DeleteRepositoryWebhookProtocol,
 ]
 COMMIT_SHA = "e723f15089c22737bb51aee8db06e0eab91e4ba1"
 HEAD_SHA = "e3ef83d1a831b7b26c838372f668b1627bbf9a1a"
@@ -421,6 +427,121 @@ class TestInstallationProvider:
     ) -> None:
         with pytest.raises(ResourceBadRequest):
             installation.get_repository_by_name(full_name)
+        client.request.assert_not_called()
+
+
+HOOK_ID = "{8f3c2a71-5b0e-4d2a-9c41-0e7d6b5a4f10}"
+HOOKS = f"/2.0/repositories/{REPO}/hooks"
+HOOK_URL = "https://example.com/sentry-test-hook"
+
+
+class TestRepositoryWebhooks:
+    def test_list(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhooks_page_1")
+
+        result = provider.list_repository_webhooks(pagination={"per_page": 1})
+
+        kwargs = request_kwargs(client)
+        assert kwargs["method"] == "GET"
+        assert kwargs["path"] == HOOKS
+        assert kwargs["params"] == {"pagelen": "1"}
+        assert result["data"] == [
+            {"id": HOOK_ID, "url": HOOK_URL, "events": ["pullrequest:fulfilled", "repo:push"], "active": True}
+        ]
+        assert result["meta"]["next_cursor"] == "8f3c2a71-5b0e-4d2a-9c41-0e7d6b5a4f10"
+
+    def test_list_next_page(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhooks_page_2")
+
+        result = provider.list_repository_webhooks(
+            pagination={"cursor": "8f3c2a71-5b0e-4d2a-9c41-0e7d6b5a4f10", "per_page": 1}
+        )
+
+        assert request_kwargs(client)["params"] == {"pagelen": "1", "next": "8f3c2a71-5b0e-4d2a-9c41-0e7d6b5a4f10"}
+        assert result["data"] == [
+            {
+                "id": "{1d9e7b40-2c6f-4a83-b5e2-7f0a3c9d8e21}",
+                "url": HOOK_URL,
+                "events": ["repo:push"],
+                "active": False,
+            }
+        ]
+        assert result["meta"]["next_cursor"] is None
+
+    def test_list_empty(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhooks_empty")
+
+        result = provider.list_repository_webhooks()
+
+        assert result["data"] == []
+        assert result["meta"]["next_cursor"] is None
+
+    def test_list_without_webhook_scope(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhooks_missing_scope")
+        with pytest.raises(ResourceForbidden):
+            provider.list_repository_webhooks()
+
+    def test_create(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhook_created")
+
+        result = provider.create_repository_webhook(
+            HOOK_URL,
+            ["repo:push", "pullrequest:fulfilled"],
+            secret="s3cret-test",
+            name="sentry-test-hook",
+        )
+
+        kwargs = request_kwargs(client)
+        assert kwargs["method"] == "POST"
+        assert kwargs["path"] == HOOKS
+        assert kwargs["data"] == {
+            "url": HOOK_URL,
+            "events": ["repo:push", "pullrequest:fulfilled"],
+            "active": True,
+            "secret": "s3cret-test",
+            "description": "sentry-test-hook",
+        }
+        assert result["data"] == {
+            "id": HOOK_ID,
+            "url": HOOK_URL,
+            "events": ["pullrequest:fulfilled", "repo:push"],
+            "active": True,
+        }
+
+    def test_create_leaves_out_unset_fields(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhook_created")
+
+        provider.create_repository_webhook(HOOK_URL, ["repo:push"])
+
+        assert request_kwargs(client)["data"] == {"url": HOOK_URL, "events": ["repo:push"], "active": True}
+
+    def test_create_invalid_event(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhook_invalid_event")
+        with pytest.raises(ResourceBadRequest):
+            provider.create_repository_webhook(HOOK_URL, ["repo:nope"])
+
+    def test_delete(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhook_deleted")
+
+        provider.delete_repository_webhook(HOOK_ID)
+
+        kwargs = request_kwargs(client)
+        assert kwargs["method"] == "DELETE"
+        assert kwargs["path"] == f"{HOOKS}/%7B8f3c2a71-5b0e-4d2a-9c41-0e7d6b5a4f10%7D"
+
+    def test_delete_missing(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhook_not_found")
+        with pytest.raises(ResourceNotFound):
+            provider.delete_repository_webhook(HOOK_ID)
+
+    def test_delete_without_delete_scope(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        client.request.return_value = recorded("webhook_delete_missing_scope")
+        with pytest.raises(ResourceForbidden):
+            provider.delete_repository_webhook(HOOK_ID)
+
+    def test_delete_cannot_leave_hooks(self, provider: BitbucketProvider, client: unittest.mock.MagicMock) -> None:
+        with pytest.raises(ResourceBadRequest):
+            provider.delete_repository_webhook("..")
         client.request.assert_not_called()
 
 

@@ -984,6 +984,27 @@ BITBUCKET_ACTION_TEST_CASES: list[tuple[str, Callable, Any, dict[str, str], Any]
         {"Content-Type": "text/plain"},
         True,
     ),
+    (
+        "list_repository_webhooks",
+        lambda scm: actions.list_repository_webhooks(scm)["data"],
+        {"values": [{"uuid": "{hook-1}", "url": "https://example.com/hook", "events": ["repo:push"], "active": True}]},
+        {"Content-Type": "application/json"},
+        [{"id": "{hook-1}", "url": "https://example.com/hook", "events": ["repo:push"], "active": True}],
+    ),
+    (
+        "create_repository_webhook",
+        lambda scm: actions.create_repository_webhook(scm, "https://example.com/hook", ["repo:push"])["data"],
+        {"uuid": "{hook-1}", "url": "https://example.com/hook", "events": ["repo:push"], "active": True},
+        {"Content-Type": "application/json"},
+        {"id": "{hook-1}", "url": "https://example.com/hook", "events": ["repo:push"], "active": True},
+    ),
+    (
+        "delete_repository_webhook",
+        lambda scm: actions.delete_repository_webhook(scm, "{hook-1}"),
+        "",
+        {},
+        None,
+    ),
 ]
 
 
