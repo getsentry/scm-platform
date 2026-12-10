@@ -1,4 +1,10 @@
 # Changelog
+## 4.5.0
+
+### New Features ✨
+
+- (git) List every branch under fetch rules that name branches by @vaind and @claude in [#206](https://github.com/getsentry/scm-platform/pull/206)
+
 ## 4.4.0
 
 ### New Features ✨
