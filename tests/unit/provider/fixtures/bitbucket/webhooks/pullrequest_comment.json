@@ -1,0 +1,221 @@
+{
+  "actor": {
+    "account_id": "udfy9suggmzpswxc7n200y3c",
+    "display_name": "Emma",
+    "links": {
+      "avatar": {
+        "href": "https://bitbucket-api-assetroot.s3.amazonaws.com/c/photos/2015/Feb/26/3613917261-0-emmap1-avatar_avatar.png"
+      },
+      "html": {
+        "href": "https://api.bitbucket.org/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+      },
+      "self": {
+        "href": "https://api.bitbucket.org/api/2.0/users/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+      }
+    },
+    "nickname": "emmap1",
+    "uuid": "{a54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3}"
+  },
+  "comment": {
+    "content": {
+      "html": "<p>Comment text</p>",
+      "markup": "markdown",
+      "raw": "Comment text"
+    },
+    "created_on": "2015-04-06T16:52:29.982346+00:00",
+    "id": 17,
+    "links": {
+      "html": {
+        "href": "https://api.bitbucket.org/comment_id"
+      },
+      "self": {
+        "href": "https://api.bitbucket.org/api/2.0/comments/comment_id"
+      }
+    },
+    "parent": {
+      "id": 16
+    },
+    "updated_on": "2015-04-06T16:52:29.983730+00:00",
+    "user": {
+      "account_id": "udfy9suggmzpswxc7n200y3c",
+      "display_name": "Emma",
+      "links": {
+        "avatar": {
+          "href": "https://bitbucket-api-assetroot.s3.amazonaws.com/c/photos/2015/Feb/26/3613917261-0-emmap1-avatar_avatar.png"
+        },
+        "html": {
+          "href": "https://api.bitbucket.org/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+        },
+        "self": {
+          "href": "https://api.bitbucket.org/api/2.0/users/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+        }
+      },
+      "nickname": "emmap1",
+      "uuid": "{a54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3}"
+    }
+  },
+  "pullrequest": {
+    "author": {
+      "account_id": "udfy9suggmzpswxc7n200y3c",
+      "display_name": "Emma",
+      "links": {
+        "avatar": {
+          "href": "https://bitbucket-api-assetroot.s3.amazonaws.com/c/photos/2015/Feb/26/3613917261-0-emmap1-avatar_avatar.png"
+        },
+        "html": {
+          "href": "https://api.bitbucket.org/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+        },
+        "self": {
+          "href": "https://api.bitbucket.org/api/2.0/users/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+        }
+      },
+      "nickname": "emmap1",
+      "uuid": "{a54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3}"
+    },
+    "close_source_branch": true,
+    "closed_by": {
+      "account_id": "udfy9suggmzpswxc7n200y3c",
+      "display_name": "Emma",
+      "links": {
+        "avatar": {
+          "href": "https://bitbucket-api-assetroot.s3.amazonaws.com/c/photos/2015/Feb/26/3613917261-0-emmap1-avatar_avatar.png"
+        },
+        "html": {
+          "href": "https://api.bitbucket.org/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+        },
+        "self": {
+          "href": "https://api.bitbucket.org/api/2.0/users/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+        }
+      },
+      "nickname": "emmap1",
+      "uuid": "{a54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3}"
+    },
+    "created_on": "2015-04-06T15:23:38.179678+00:00",
+    "description": "Description of pull request",
+    "destination": {
+      "branch": {
+        "name": "master"
+      },
+      "commit": {
+        "hash": "ce5965ddd289"
+      },
+      "repository": {
+        "full_name": "maxbittker/newsdiffs",
+        "is_private": true,
+        "links": {
+          "avatar": {
+            "href": "https://api-staging-assetroot.s3.amazonaws.com/c/photos/2014/Aug/01/bitbucket-logo-2629490769-3_avatar.png"
+          },
+          "html": {
+            "href": "https://api.bitbucket.org/bitbucket/bitbucket"
+          },
+          "self": {
+            "href": "https://api.bitbucket.org/api/2.0/repositories/bitbucket/bitbucket"
+          }
+        },
+        "name": "newsdiffs",
+        "scm": "git",
+        "uuid": "{c78dfb25-7882-4550-97b1-4e0d38f32859}"
+      }
+    },
+    "draft": false,
+    "id": 1,
+    "links": {
+      "html": {
+        "href": "https://api.bitbucket.org/pullrequest_id"
+      },
+      "self": {
+        "href": "https://api.bitbucket.org/api/2.0/pullrequests/pullrequest_id"
+      }
+    },
+    "merge_commit": {
+      "hash": "764413d85e29"
+    },
+    "participants": [
+      {
+        "account_id": "udfy9suggmzpswxc7n200y3c",
+        "display_name": "Emma",
+        "links": {
+          "avatar": {
+            "href": "https://bitbucket-api-assetroot.s3.amazonaws.com/c/photos/2015/Feb/26/3613917261-0-emmap1-avatar_avatar.png"
+          },
+          "html": {
+            "href": "https://api.bitbucket.org/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+          },
+          "self": {
+            "href": "https://api.bitbucket.org/api/2.0/users/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+          }
+        },
+        "nickname": "emmap1",
+        "uuid": "{a54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3}"
+      }
+    ],
+    "reason": "reason for declining the PR (if applicable)",
+    "reviewers": [
+      {
+        "account_id": "udfy9suggmzpswxc7n200y3c",
+        "display_name": "Emma",
+        "links": {
+          "avatar": {
+            "href": "https://bitbucket-api-assetroot.s3.amazonaws.com/c/photos/2015/Feb/26/3613917261-0-emmap1-avatar_avatar.png"
+          },
+          "html": {
+            "href": "https://api.bitbucket.org/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+          },
+          "self": {
+            "href": "https://api.bitbucket.org/api/2.0/users/%7Ba54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3%7D"
+          }
+        },
+        "nickname": "emmap1",
+        "uuid": "{a54f16da-24e9-4d7f-a3a7-b1ba2cd98aa3}"
+      }
+    ],
+    "source": {
+      "branch": {
+        "name": "branch2"
+      },
+      "commit": {
+        "hash": "d3022fc0ca3d"
+      },
+      "repository": {
+        "full_name": "maxbittker/newsdiffs",
+        "is_private": true,
+        "links": {
+          "avatar": {
+            "href": "https://api-staging-assetroot.s3.amazonaws.com/c/photos/2014/Aug/01/bitbucket-logo-2629490769-3_avatar.png"
+          },
+          "html": {
+            "href": "https://api.bitbucket.org/bitbucket/bitbucket"
+          },
+          "self": {
+            "href": "https://api.bitbucket.org/api/2.0/repositories/bitbucket/bitbucket"
+          }
+        },
+        "name": "newsdiffs",
+        "scm": "git",
+        "uuid": "{c78dfb25-7882-4550-97b1-4e0d38f32859}"
+      }
+    },
+    "state": "OPEN",
+    "title": "Title of pull request",
+    "updated_on": "2015-04-06T15:23:38.205705+00:00"
+  },
+  "repository": {
+    "full_name": "maxbittker/newsdiffs",
+    "is_private": true,
+    "links": {
+      "avatar": {
+        "href": "https://api-staging-assetroot.s3.amazonaws.com/c/photos/2014/Aug/01/bitbucket-logo-2629490769-3_avatar.png"
+      },
+      "html": {
+        "href": "https://api.bitbucket.org/bitbucket/bitbucket"
+      },
+      "self": {
+        "href": "https://api.bitbucket.org/api/2.0/repositories/bitbucket/bitbucket"
+      }
+    },
+    "name": "newsdiffs",
+    "scm": "git",
+    "uuid": "{c78dfb25-7882-4550-97b1-4e0d38f32859}"
+  }
+}
