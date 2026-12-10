@@ -1,5 +1,5 @@
-"""What the endpoint asks the provider and reads from it, for a fetch kept to branches and tags: the refs the rules
-cover, and the provider's list of capabilities without what the endpoint refuses."""
+"""What the endpoint asks the provider and reads from it, for a fetch kept to branches and tags: every branch and the
+tags the rules cover, and the provider's list of capabilities without what the endpoint refuses."""
 
 import io
 from collections.abc import Generator, Mapping, Sequence
@@ -16,8 +16,7 @@ MAX_ADVERTISEMENT_LENGTH = 64 * 1024
 """The most bytes of the provider's list of capabilities the endpoint reads. Providers send under 1 KiB."""
 
 MAX_REFS_LENGTH = 16 * 1024 * 1024
-"""The most bytes of the provider's list of covered refs the endpoint reads. A rule with a branch pattern lists every
-branch, about 100 bytes each."""
+"""The most bytes of the provider's list of refs the endpoint reads. It lists every branch, about 100 bytes each."""
 
 
 class Upstream(Protocol):
@@ -30,26 +29,27 @@ class Upstream(Protocol):
 
 
 class Refs(NamedTuple):
-    """The refs a listing found that the rules cover."""
+    """The refs a listing found: every branch, and the tags the rules cover."""
 
     lines: list[bytes]
-    """The provider's line for each covered branch and tag, and for ``HEAD`` when it points to one of them."""
+    """The provider's line for each branch and covered tag, and for ``HEAD`` when it points to one of them."""
     tips: frozenset[str]
     """The object ids of the covered branches and tags, and of the objects their tags point to."""
+    uncovered: Mapping[str, str]
+    """The tips of the branches the rules don't cover, each with the full name of a branch at it. A tip that a covered
+    ref has too is left out, since the holder may fetch it."""
 
 
 def refs_request(rules: Sequence[FetchRule], object_format: str, *, unborn: bool = False) -> bytes:
-    """Return the ``ls-refs`` request that lists ``HEAD`` and every branch and tag ``rules`` cover, and more.
+    """Return the ``ls-refs`` request that lists ``HEAD``, every branch and every tag ``rules`` cover, and more.
 
-    A prefix lists every ref whose name starts with it, so ``read_refs`` keeps only the refs a rule covers. With
+    A prefix lists every ref whose name starts with it, so ``read_refs`` keeps only the tags a rule covers. With
     ``unborn``, it also lists a ``HEAD`` that names a branch with no commit yet, which an upload-pack older than git
     2.31 refuses to be asked for.
     """
-    prefixes = {"HEAD"}
+    prefixes = {"HEAD", "refs/heads/"}
     for rule in rules:
-        prefixes.update(rule.refs)
-        if rule.branch_patterns:
-            prefixes.add("refs/heads/")
+        prefixes.update(ref for ref in rule.refs if ref.startswith("refs/tags/"))
         if rule.tag_patterns:
             prefixes.add("refs/tags/")
     arguments = [
@@ -86,7 +86,8 @@ def list_refs(
     *,
     unborn: bool = False,
 ) -> Refs:
-    """Ask the provider for the refs ``rules`` cover. ``headers`` are the client's, for the user agent they name.
+    """Ask the provider for every branch and the tags ``rules`` cover. ``headers`` are the client's, for the user
+    agent they name.
 
     Raises ResourceBadGateway if the provider doesn't answer with a list of refs.
     """
@@ -110,7 +111,7 @@ def list_refs(
 
 
 def read_refs(rules: Sequence[FetchRule], response: RelayResponse, object_format: str) -> Refs:
-    """Return the refs ``rules`` cover from the provider's answer to ``refs_request``.
+    """Return every branch and the tags ``rules`` cover from the provider's answer to ``refs_request``.
 
     Raises ResourceBadGateway for an answer that isn't a list of refs.
     """
@@ -119,27 +120,40 @@ def read_refs(rules: Sequence[FetchRule], response: RelayResponse, object_format
     id_length = OBJECT_ID_LENGTHS[object_format]
     lines: list[bytes] = []
     tips: set[str] = set()
+    uncovered: dict[str, str] = {}
     for line in _response_lines(data):
         fields = _ref_fields(line)
         # A name that isn't UTF-8 can't be one a rule names.
         if fields is None:
             continue
         ref, object_id, attributes = fields
+        ids = [object_id, *(value for key, value in attributes if key == "peeled")]
         if ref == "HEAD":
             target = next((value for key, value in attributes if key == "symref-target"), None)
-            if target is None or not covers(rules, target):
+            if target is None or not _listed(rules, target):
                 continue
             # An empty repository's HEAD names a branch with no commit yet.
             ids = [] if object_id == "unborn" else [object_id]
         elif covers(rules, ref):
-            ids = [object_id, *(value for key, value in attributes if key == "peeled")]
             tips.update(ids)
+        elif ref.startswith("refs/heads/"):
+            for tip in ids:
+                uncovered.setdefault(tip, ref)
         else:
             continue
         if not all(is_object_id(tip, id_length) for tip in ids):
             raise ResourceBadGateway(detail="The provider listed a ref whose tip is not an object id.")
         lines.append(line)
-    return Refs(lines=lines, tips=frozenset(tips))
+    return Refs(
+        lines=lines,
+        tips=frozenset(tips),
+        uncovered={tip: ref for tip, ref in uncovered.items() if tip not in tips},
+    )
+
+
+def _listed(rules: Sequence[FetchRule], ref: str) -> bool:
+    """Whether ``read_refs`` lists ``ref``: every branch, and the tags ``rules`` cover."""
+    return ref.startswith("refs/heads/") or covers(rules, ref)
 
 
 def refs_response(refs: Refs) -> RelayResponse:

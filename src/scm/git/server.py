@@ -76,12 +76,12 @@ class GitServer:
     rules allow is relayed with the updates the server read followed by the rest of the body, unread.
 
     A fetch under fetch rules that name branches and tags, none of which allows any object, is kept to them by
-    ``scm.git.fetch``. Its request is read and checked before anything is looked up: it must be in protocol version
-    2, run ``ls-refs`` or ``fetch``, and ask for nothing that reaches past its wants. The server answers ``ls-refs``
-    itself with the covered branches and tags it lists from the provider, and lists them again before it relays a
-    ``fetch``, refusing a want that isn't one of their tips. The provider's list of capabilities loses what the
-    endpoint refuses on its way to the client. A refused command gets a 200 whose ``ERR`` line git shows as the
-    reason. A fetch under a rule that allows any object is relayed unread.
+    ``scm.git.fetch``. Its request is read and checked before anything is looked up: it must be in protocol version 2,
+    run ``ls-refs`` or ``fetch``, and ask for nothing that reaches past its wants. The server answers ``ls-refs`` itself
+    with every branch and the covered tags, which it lists from the provider, and lists them again before it relays a
+    ``fetch``, refusing a want that isn't the tip of a covered one. The provider's list of capabilities loses what the
+    endpoint refuses on its way to the client. A refused command gets a 200 whose ``ERR`` line git shows as the reason.
+    A fetch under a rule that allows any object is relayed unread.
 
     The repository's provider says where its git endpoint is, through ``GetGitRemoteProtocol``. A repository whose
     provider has no git remote is refused.

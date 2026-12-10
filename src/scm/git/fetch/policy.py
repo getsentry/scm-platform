@@ -4,7 +4,7 @@
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from scm.errors import GitMalformedRequestBody
 from scm.git.fetch.request import FetchRefused, shown
@@ -58,13 +58,16 @@ def check_capabilities(capabilities: list[str]) -> None:
             raise FetchRefused(detail=f"The git endpoint does not relay the {shown(name)} capability.")
 
 
-def check_arguments(rules: Sequence[FetchRule], arguments: list[str], id_length: int) -> frozenset[str]:
-    """Refuse the arguments of a ``fetch`` command that could reach past the wants, and return the wants.
+def check_arguments(
+    rules: Sequence[FetchRule], arguments: list[str], id_length: int
+) -> tuple[frozenset[str], frozenset[str]]:
+    """Refuse the arguments of a ``fetch`` command that could reach past the wants, and return the wants and haves.
 
     ``id_length`` is the length of an object id in the request's object format. Raises FetchRefused, and
     GitMalformedRequestBody for an argument that doesn't hold what git sends in it.
     """
     wants: set[str] = set()
+    haves: set[str] = set()
     for argument in arguments:
         if argument in _FETCH_FLAGS:
             continue
@@ -74,6 +77,8 @@ def check_arguments(rules: Sequence[FetchRule], arguments: list[str], id_length:
                 raise GitMalformedRequestBody(detail=f"The fetch's {name} line does not name an object id.")
             if name == "want":
                 wants.add(value)
+            elif name == "have":
+                haves.add(value)
         elif name == "deepen":
             if not _DEPTH.fullmatch(value):
                 raise GitMalformedRequestBody(detail="The fetch's deepen line does not hold a depth git sends.")
@@ -87,7 +92,8 @@ def check_arguments(rules: Sequence[FetchRule], arguments: list[str], id_length:
             if not _TIME.fullmatch(value):
                 raise GitMalformedRequestBody(detail="The fetch's deepen-since line does not hold a time git sends.")
         elif name == "deepen-not":
-            # upload-pack fails a deepen-not that names no ref, which would tell whether a ref the grant hides exists.
+            # upload-pack would leave out the commits an uncovered ref reaches, which shows what it shares with the
+            # covered ones, and fails a deepen-not that names no ref, which would tell whether a hidden tag exists.
             if not covers(rules, value):
                 raise FetchRefused(
                     detail=f"The git endpoint does not relay a deepen-not of {shown(value)}, which is not the full "
@@ -105,7 +111,7 @@ def check_arguments(rules: Sequence[FetchRule], arguments: list[str], id_length:
             )
         else:
             raise FetchRefused(detail=f"The git endpoint does not relay a fetch with {shown(name)}.")
-    return frozenset(wants)
+    return frozenset(wants), frozenset(haves)
 
 
 def with_finite_depth(line: bytes) -> bytes:
@@ -118,12 +124,25 @@ def with_finite_depth(line: bytes) -> bytes:
     return line
 
 
-def check_wants(wants: frozenset[str], tips: frozenset[str]) -> None:
-    """Refuse a fetch that wants anything but ``tips``, the objects of the refs the rules cover. Raises FetchRefused."""
+def check_wants(wants: frozenset[str], tips: frozenset[str], uncovered: Mapping[str, str]) -> None:
+    """Refuse a fetch that wants anything but ``tips``, the objects of the refs the rules cover.
+
+    ``uncovered`` maps the tips of the branches the rules don't cover to a branch at each, which the refusal names.
+    Raises FetchRefused.
+    """
     refused = sorted(wants - tips)
-    if refused:
+    if not refused:
+        return
+    tip = next((want for want in refused if want in uncovered), None)
+    if tip is not None:
+        branch = shown(uncovered[tip].removeprefix("refs/heads/"))
         raise FetchRefused(
-            detail=f"The git grant does not allow fetching {refused[0]}: it is not the tip of a branch or tag the "
-            "grant covers, or that branch has moved since. Fetch a branch the grant covers by its name, and fetch "
-            "again if it moved."
+            detail=f"The git grant does not cover the branch {branch}, so it does not allow fetching its tip {tip}. "
+            "Fetch the branches the grant covers by name, since git clone without --single-branch and a fetch of "
+            "refs/heads/* ask for every branch."
         )
+    raise FetchRefused(
+        detail=f"The git grant does not allow fetching {refused[0]}: it is not the tip of a branch or tag the "
+        "grant covers, or that branch has moved since. Fetch a branch the grant covers by its name, and fetch "
+        "again if it moved."
+    )
