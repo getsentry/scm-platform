@@ -1,4 +1,10 @@
 # Changelog
+## 4.6.0
+
+### New Features ✨
+
+- (bitbucket) Parse pull request and comment webhooks by @wedamija in [#207](https://github.com/getsentry/scm-platform/pull/207)
+
 ## 4.5.0
 
 ### New Features ✨
