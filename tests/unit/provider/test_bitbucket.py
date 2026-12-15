@@ -338,7 +338,11 @@ class TestInstallationProvider:
         result = installation.list_repositories({"per_page": 2})
 
         assert request_kwargs(client)["path"] == "/2.0/repositories/test-workspace"
-        assert request_kwargs(client)["params"] == {"pagelen": "2", "fields": REPOSITORY_LIST_FIELDS}
+        assert request_kwargs(client)["params"] == {
+            "pagelen": "2",
+            "sort": "created_on",
+            "fields": f"size,{REPOSITORY_LIST_FIELDS}",
+        }
         assert [repo["full_name"] for repo in result["data"]] == [
             "test-workspace/other-repo",
             "test-workspace/another-repo",
@@ -364,6 +368,20 @@ class TestInstallationProvider:
         installation.list_repositories()
 
         assert request_kwargs(client)["path"] == "/2.0/repositories/%7B00000000-0000-0000-0000-00000000000b%7D"
+
+    def test_list_repositories_counts_only_on_the_first_page(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        client.request.return_value = recorded("repositories_page_1")
+
+        installation.list_repositories({"per_page": 2, "cursor": "2"})
+
+        assert request_kwargs(client)["params"] == {
+            "pagelen": "2",
+            "page": "2",
+            "sort": "created_on",
+            "fields": REPOSITORY_LIST_FIELDS,
+        }
 
     def test_search_repositories(
         self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock

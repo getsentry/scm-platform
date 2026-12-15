@@ -219,7 +219,17 @@ class BitbucketInstallationProvider:
         pagination: PaginationParams | None = None,
         request_options: RequestOptions | None = None,
     ) -> PaginatedActionResult[list[GitRepository]]:
-        return self._list_repositories({}, pagination, request_options)
+        """List the workspace's repositories, oldest first.
+
+        In that order a repository created during a listing goes on the last page, so callers can
+        fetch pages in parallel. The first page's raw `size` is the repository count.
+        """
+        fields = _REPOSITORY_LIST_FIELDS
+        cursor = (pagination or {}).get("cursor")
+        if not cursor or cursor == FIRST_PAGE_CURSOR:
+            # Bitbucket counts the repositories only when asked, so ask once.
+            fields = f"size,{fields}"
+        return self._list_repositories({"sort": "created_on"}, pagination, request_options, fields)
 
     def search_repositories(
         self,
@@ -228,7 +238,7 @@ class BitbucketInstallationProvider:
         request_options: RequestOptions | None = None,
     ) -> PaginatedActionResult[list[GitRepository]]:
         params = {"q": f"name~{json.dumps(query, ensure_ascii=False)}"}
-        return self._list_repositories(params, pagination, request_options)
+        return self._list_repositories(params, pagination, request_options, _REPOSITORY_LIST_FIELDS)
 
     def get_repository_by_name(
         self,
@@ -254,10 +264,11 @@ class BitbucketInstallationProvider:
         params: dict[str, str],
         pagination: PaginationParams | None,
         request_options: RequestOptions | None,
+        fields: str,
     ) -> PaginatedActionResult[list[GitRepository]]:
         response = self.get(
             f"/2.0/repositories/{quote(self.workspace, safe='')}",
-            params={**params, "fields": _REPOSITORY_LIST_FIELDS},
+            params={**params, "fields": fields},
             pagination=pagination,
             request_options=request_options,
         )
