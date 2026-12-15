@@ -41,6 +41,7 @@ from scm.providers.bitbucket.provider import (
     split_patches,
 )
 from scm.types import (
+    ActionResult,
     ChmodCommitAction,
     CompareCommitsProtocol,
     CreateBranchProtocol,
@@ -81,12 +82,14 @@ from scm.types import (
     GetRepositoryByNameProtocol,
     GetRepositoryProtocol,
     GetTreeProtocol,
+    ListAllRepositoriesProtocol,
     ListRepositoriesProtocol,
     ListRepositoryWebhooksProtocol,
     MarkPullRequestDraftStateProtocol,
     MoveCommitAction,
     PullRequestState,
     Repository,
+    RepositoryListing,
     RequestReviewProtocol,
     SearchRepositoriesProtocol,
     UpdateBranchProtocol,
@@ -141,6 +144,7 @@ SUPPORTED_PROTOCOLS = [
     GetPullRequestCommentsProtocol,
     GetPullRequestReviewThreadsProtocol,
     GetRepositoryByNameProtocol,
+    ListAllRepositoriesProtocol,
     ListRepositoriesProtocol,
     SearchRepositoriesProtocol,
     ListRepositoryWebhooksProtocol,
@@ -320,7 +324,12 @@ class TestInstallationProvider:
 
     @pytest.mark.parametrize(
         "protocol",
-        [GetRepositoryByNameProtocol, ListRepositoriesProtocol, SearchRepositoriesProtocol],
+        [
+            GetRepositoryByNameProtocol,
+            ListAllRepositoriesProtocol,
+            ListRepositoriesProtocol,
+            SearchRepositoriesProtocol,
+        ],
         ids=lambda p: p.__name__,
     )
     def test_implements_protocol(self, installation: BitbucketInstallationProvider, protocol: type) -> None:
@@ -338,11 +347,7 @@ class TestInstallationProvider:
         result = installation.list_repositories({"per_page": 2})
 
         assert request_kwargs(client)["path"] == "/2.0/repositories/test-workspace"
-        assert request_kwargs(client)["params"] == {
-            "pagelen": "2",
-            "sort": "created_on",
-            "fields": f"size,{REPOSITORY_LIST_FIELDS}",
-        }
+        assert request_kwargs(client)["params"] == {"pagelen": "2", "fields": REPOSITORY_LIST_FIELDS}
         assert [repo["full_name"] for repo in result["data"]] == [
             "test-workspace/other-repo",
             "test-workspace/another-repo",
@@ -369,19 +374,90 @@ class TestInstallationProvider:
 
         assert request_kwargs(client)["path"] == "/2.0/repositories/%7B00000000-0000-0000-0000-00000000000b%7D"
 
-    def test_list_repositories_counts_only_on_the_first_page(
+    @staticmethod
+    def repository_pages(client: unittest.mock.MagicMock, pages: dict[int, list[str]], size: int | None) -> None:
+        """Answer each page request with the named repositories."""
+
+        def respond(**kwargs: Any) -> requests.Response:
+            page = int(kwargs["params"].get("page", "1"))
+            body: dict[str, Any] = {
+                "values": [
+                    {"uuid": f"{{{name}}}", "full_name": f"test-workspace/{name}", "is_private": True, "size": 1}
+                    for name in pages[page]
+                ]
+            }
+            if page == 1 and size is not None:
+                body["size"] = size
+            if page < max(pages):
+                body["next"] = f"https://api.bitbucket.org/2.0/repositories/test-workspace?page={page + 1}"
+            return json_response(body)
+
+        client.request.side_effect = respond
+
+    @staticmethod
+    def names(result: ActionResult[RepositoryListing]) -> list[str]:
+        return [repo["full_name"].removeprefix("test-workspace/") for repo in result["data"]["repositories"]]
+
+    def test_list_all_repositories(
         self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
     ) -> None:
-        client.request.return_value = recorded("repositories_page_1")
+        self.repository_pages(client, {1: ["r1"], 2: ["r2"], 3: ["r3"]}, size=250)
 
-        installation.list_repositories({"per_page": 2, "cursor": "2"})
+        result = installation.list_all_repositories(max_pages=10, time_limit=60)
 
-        assert request_kwargs(client)["params"] == {
-            "pagelen": "2",
-            "page": "2",
-            "sort": "created_on",
-            "fields": REPOSITORY_LIST_FIELDS,
-        }
+        assert self.names(result) == ["r1", "r2", "r3"]
+        assert result["data"]["truncated"] is False
+        params = sorted(
+            (call.kwargs["params"] for call in client.request.call_args_list), key=lambda p: p.get("page", "1")
+        )
+        assert params == [
+            {"pagelen": "100", "sort": "created_on", "fields": f"size,{REPOSITORY_LIST_FIELDS}"},
+            {"pagelen": "100", "page": "2", "sort": "created_on", "fields": REPOSITORY_LIST_FIELDS},
+            {"pagelen": "100", "page": "3", "sort": "created_on", "fields": REPOSITORY_LIST_FIELDS},
+        ]
+
+    def test_list_all_repositories_keeps_the_newest_pages_at_the_page_limit(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        self.repository_pages(client, {1: ["r1"], 2: ["r2"], 3: ["r3"]}, size=300)
+
+        result = installation.list_all_repositories(max_pages=2, time_limit=60)
+
+        assert self.names(result) == ["r1", "r3"]
+        assert result["data"]["truncated"] is True
+
+    def test_list_all_repositories_stops_at_the_time_limit(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        self.repository_pages(client, {1: ["r1"], 2: ["r2"]}, size=200)
+
+        result = installation.list_all_repositories(max_pages=10, time_limit=0)
+
+        assert self.names(result) == ["r1"]
+        assert result["data"]["truncated"] is True
+        assert client.request.call_count == 1
+
+    def test_list_all_repositories_keeps_one_of_a_repository_on_two_pages(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        self.repository_pages(client, {1: ["r1", "r2"], 2: ["r2", "r3"]}, size=200)
+
+        result = installation.list_all_repositories(max_pages=10, time_limit=60)
+
+        assert self.names(result) == ["r1", "r2", "r3"]
+
+    def test_list_all_repositories_without_a_count_follows_next(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        self.repository_pages(client, {1: ["r1"], 2: ["r2"], 3: ["r3"]}, size=None)
+
+        result = installation.list_all_repositories(max_pages=10, time_limit=60)
+        assert self.names(result) == ["r1", "r2", "r3"]
+        assert result["data"]["truncated"] is False
+
+        result = installation.list_all_repositories(max_pages=2, time_limit=60)
+        assert self.names(result) == ["r1", "r2"]
+        assert result["data"]["truncated"] is True
 
     def test_search_repositories(
         self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
