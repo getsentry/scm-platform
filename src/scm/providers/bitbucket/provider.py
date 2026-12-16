@@ -533,11 +533,13 @@ class BitbucketProvider(BitbucketInstallationProvider):
         request_options: RequestOptions | None = None,
         *,
         include_behind: bool = False,
+        include_diff: bool = True,
     ) -> PaginatedActionResult[CommitComparison]:
         """Compare two commits against their merge base.
 
         Bitbucket returns no counts, so they're the length of a commit list and cap at one page.
         `behind_by` takes a second request and is only counted when the commits aren't paged.
+        The diff takes at least two more, which `include_diff=False` skips.
         """
         if include_behind and pagination is not None:
             raise ResourceBadRequest(
@@ -553,21 +555,26 @@ class BitbucketProvider(BitbucketInstallationProvider):
         )
         raw = response.json()
         commits = [map_commit(commit) for commit in raw["values"]]
-        # A range spec diffs the first commit against the merge base, so the head goes first.
-        spec = f"{end_sha}..{start_sha}"
-        repository_api = f"/2.0/repositories/{self.repository_path}"
-        patches = split_patches(diff_text(self.get(f"{repository_api}/diff/{spec}", request_options=request_options)))
-        diffstats = list(
-            iter_all_pages(
-                lambda page: map_paginated_action(
-                    self.get(f"{repository_api}/diffstat/{spec}", pagination=page, request_options=request_options),
-                    lambda file: map_commit_file(file, patches),
-                ),
-                per_page=MAX_PAGE_SIZE,
+        comparison = CommitComparison(ahead_by=len(commits), commits=commits, diff=[])
+        raw_data = raw
+        if include_diff:
+            # A range spec diffs the first commit against the merge base, so the head goes first.
+            spec = f"{end_sha}..{start_sha}"
+            repository_api = f"/2.0/repositories/{self.repository_path}"
+            patches = split_patches(
+                diff_text(self.get(f"{repository_api}/diff/{spec}", request_options=request_options))
             )
-        )
-        diff = [file for page in diffstats for file in page["data"]]
-        comparison = CommitComparison(ahead_by=len(commits), commits=commits, diff=diff)
+            diffstats = list(
+                iter_all_pages(
+                    lambda page: map_paginated_action(
+                        self.get(f"{repository_api}/diffstat/{spec}", pagination=page, request_options=request_options),
+                        lambda file: map_commit_file(file, patches),
+                    ),
+                    per_page=MAX_PAGE_SIZE,
+                )
+            )
+            comparison["diff"] = [file for page in diffstats for file in page["data"]]
+            raw_data = {**raw, "diffstat": [file for page in diffstats for file in page["raw"]["data"]["values"]]}
         if pagination is None:
             behind = self.get(
                 commits_path,
@@ -579,10 +586,7 @@ class BitbucketProvider(BitbucketInstallationProvider):
         return {
             "data": comparison,
             "type": PROVIDER_TYPE,
-            "raw": {
-                "data": {**raw, "diffstat": [file for page in diffstats for file in page["raw"]["data"]["values"]]},
-                "headers": dict(response.headers),
-            },
+            "raw": {"data": raw_data, "headers": dict(response.headers)},
             "meta": {"next_cursor": next_cursor(raw)},
         }
 

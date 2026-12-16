@@ -721,6 +721,7 @@ def compare_commits(
     request_options: RequestOptions | None = None,
     *,
     include_behind: bool = False,
+    include_diff: bool = True,
 ) -> PaginatedActionResult[CommitComparison]:
     """Compare two commits against their merge base.
 
@@ -734,8 +735,21 @@ def compare_commits(
     `pagination` together, and raise `resource_bad_request` for the pair; ask
     for the counts or for a page, not both. GitHub reads both counts off the
     response and is unaffected.
+
+    Pass `include_diff=False` when only the commits or counts matter. It skips the
+    requests that only read the diff (Bitbucket, Cursor Origin) and leaves `diff`
+    empty there. Providers that return the diff with the commits (GitHub, GitLab)
+    ignore it and still fill `diff`. Cursor Origin never returns commits, so only
+    the counts are left there.
     """
-    return scm.compare_commits(start_sha, end_sha, pagination, request_options, include_behind=include_behind)
+    return scm.compare_commits(
+        start_sha,
+        end_sha,
+        pagination,
+        request_options,
+        include_behind=include_behind,
+        include_diff=include_diff,
+    )
 
 
 def create_commit(

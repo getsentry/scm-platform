@@ -477,6 +477,9 @@ class CommitComparison(TypedDict):
     alongside ``pagination``, and they saturate rather than erroring once the
     provider caps the list. Treat a count that has hit the cap as "at least
     this many", not as an exact answer.
+
+    ``diff`` is empty when the caller passes ``include_diff=False`` and the
+    provider reads the diff with separate requests (Bitbucket, Cursor Origin).
     """
 
     ahead_by: NotRequired[int]
@@ -1234,6 +1237,7 @@ class CompareCommitsProtocol(Protocol):
         request_options: RequestOptions | None = None,
         *,
         include_behind: bool = False,
+        include_diff: bool = True,
     ) -> PaginatedActionResult[CommitComparison]: ...
 
 

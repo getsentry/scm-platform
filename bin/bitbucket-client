@@ -31,7 +31,7 @@ Commands:
     get-commits-by-path <path> [--ref <ref>] [--cursor <cursor>] [--per-page <n>]
     get-commit-url <sha>
     get-commits-url <sha> [--file-path <path>] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
-    compare-commits <start_sha> <end_sha> [--include-behind]
+    compare-commits <start_sha> <end_sha> [--include-behind] [--no-diff]
     get-pull-request <id>
     get-pull-requests [--state open|closed] [--head <branch>] [--cursor <cursor>] [--per-page <n>]
     get-pull-request-files <id> [--cursor <cursor>] [--per-page <n>]
@@ -245,6 +245,7 @@ def main():
     p.add_argument("start_sha")
     p.add_argument("end_sha")
     p.add_argument("--include-behind", action="store_true", dest="include_behind")
+    p.add_argument("--no-diff", action="store_false", dest="include_diff")
     p = sub.add_parser("get-pull-request")
     p.add_argument("id")
 
@@ -427,7 +428,14 @@ def main():
 
     elif args.command == "compare-commits":
         assert isinstance(scm, CompareCommitsProtocol)
-        dump(scm.compare_commits(args.start_sha, args.end_sha, include_behind=args.include_behind))
+        dump(
+            scm.compare_commits(
+                args.start_sha,
+                args.end_sha,
+                include_behind=args.include_behind,
+                include_diff=args.include_diff,
+            )
+        )
 
     elif args.command == "get-pull-request":
         assert isinstance(scm, GetPullRequestProtocol)

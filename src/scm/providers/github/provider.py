@@ -1247,8 +1247,12 @@ class GitHubProvider:
         request_options: RequestOptions | None = None,
         *,
         include_behind: bool = False,
+        include_diff: bool = True,
     ) -> PaginatedActionResult[CommitComparison]:
-        """Compare two commits. ``include_behind`` is a no-op: GitHub always returns ``behind_by``."""
+        """Compare two commits.
+
+        ``include_behind`` and ``include_diff`` are no-ops: GitHub always returns ``behind_by`` and the diff.
+        """
         response = self.get(
             f"/repos/{self.repository['name']}/compare/{_quote_ref(start_sha)}...{_quote_ref(end_sha)}",
             pagination=pagination,

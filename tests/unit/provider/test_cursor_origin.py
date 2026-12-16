@@ -1279,6 +1279,25 @@ class TestCompareCommits:
         }
         assert result["meta"]["next_cursor"] == "t2"
 
+    def test_comparison_without_diff_reads_no_files(
+        self, provider: CursorOriginProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        client.request.side_effect = [_response({"aheadBy": 2, "behindBy": 1})]
+
+        result = provider.compare_commits(
+            "base123",
+            "head123",
+            pagination={"cursor": "1"},
+            request_options={"timeout": 5.0},
+            include_diff=False,
+        )
+
+        assert client.request.call_args.kwargs["timeout"] == 5.0
+        assert client.request.call_args.kwargs["path"] == f"/repos/{REPO}/compare/base123...head123"
+        assert result["data"] == {"ahead_by": 2, "behind_by": 1, "commits": [], "diff": []}
+        assert result["raw"]["data"] == {"aheadBy": 2, "behindBy": 1}
+        assert result["meta"]["next_cursor"] is None
+
 
 class TestCommitDetail:
     def test_a_commit_is_read_with_its_changed_files(

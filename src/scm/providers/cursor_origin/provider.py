@@ -910,9 +910,27 @@ class CursorOriginProvider:
         request_options: RequestOptions | None = None,
         *,
         include_behind: bool = False,
+        include_diff: bool = True,
     ) -> PaginatedActionResult[CommitComparison]:
+        """Compare two commits. Cursor Origin returns the counts and changed files, but no commits.
+
+        Only the files are paged, so ``pagination`` has no effect with ``include_diff=False``.
+        """
         path = f"/repos/{self.repository_path}/compare/{start_sha}...{end_sha}"
-        summary = self.get(path, request_options=request_options).json()
+        response = self.get(path, request_options=request_options)
+        summary = response.json()
+        if not include_diff:
+            return {
+                "data": CommitComparison(
+                    ahead_by=summary["aheadBy"],
+                    behind_by=summary["behindBy"],
+                    commits=[],
+                    diff=[],
+                ),
+                "type": PROVIDER_TYPE,
+                "raw": {"data": summary, "headers": dict(response.headers)},
+                "meta": {"next_cursor": None},
+            }
         page: PaginationParams = pagination or {"per_page": MAX_PAGE_SIZE}
         max_pages = 1 if pagination else COMPARE_MAX_PAGES
         files: list[dict[str, Any]] = []

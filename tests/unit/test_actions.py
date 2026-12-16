@@ -1238,19 +1238,23 @@ def test_exec_passes_custom_record_count() -> None:
     assert calls[1] == ("sentry.scm.actions.success_by_referrer", 1, {"referrer": "shared"})
 
 
-def test_compare_commits_forwards_include_behind() -> None:
-    recorded: dict[str, Any] = {}
+def test_compare_commits_forwards_its_options() -> None:
+    recorded: list[dict[str, Any]] = []
 
     class RecordingProvider(BaseTestProvider):
-        def compare_commits(self, start_sha, end_sha, pagination=None, request_options=None, *, include_behind=False):
-            recorded["include_behind"] = include_behind
+        def compare_commits(self, start_sha, end_sha, pagination=None, request_options=None, **kwargs):
+            recorded.append(kwargs)
             return super().compare_commits(start_sha, end_sha, pagination, request_options)
 
     scm = SourceCodeManager(RecordingProvider())
     assert isinstance(scm, CompareCommitsProtocol)
-    compare_commits(scm, "aaa", "bbb", include_behind=True)
+    compare_commits(scm, "aaa", "bbb")
+    compare_commits(scm, "aaa", "bbb", include_behind=True, include_diff=False)
 
-    assert recorded == {"include_behind": True}
+    assert recorded == [
+        {"include_behind": False, "include_diff": True},
+        {"include_behind": True, "include_diff": False},
+    ]
 
 
 def test_create_commit_forwards_expected_head_sha() -> None:
