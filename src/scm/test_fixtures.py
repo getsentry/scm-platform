@@ -50,6 +50,7 @@ from scm.types import (
     ReactionResult,
     Referrer,
     Repository,
+    RepositoryListing,
     RepositoryWebhook,
     RequestOptions,
     Review,
@@ -2030,6 +2031,20 @@ class BaseTestInstallationProvider(InstallationProvider):
         self, method, path, headers=None, data=None, params=None, allow_redirects=None, stream=None, raw_response=True
     ):  # type: ignore[override]
         raise NotImplementedError("BaseTestInstallationProvider does not support request")
+
+    def list_all_repositories(
+        self,
+        max_pages: int,
+        time_limit: float,
+        request_options: RequestOptions | None = None,
+    ) -> ActionResult[RepositoryListing]:
+        repository = self.get_repository_by_name("test-org/test-repo")
+        return ActionResult(
+            data={"repositories": [repository["data"]], "truncated": False},
+            type="github",
+            raw={"data": [repository["raw"]["data"]], "headers": None},
+            meta={},
+        )
 
     def list_repositories(
         self,

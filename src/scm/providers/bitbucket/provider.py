@@ -2,9 +2,12 @@ import base64
 import binascii
 import hashlib
 import json
+import math
 import posixpath
 import re
+import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, date, datetime
 from typing import Any, Literal, cast, get_args
 from urllib.parse import parse_qs, quote, unquote, urlparse
@@ -63,6 +66,7 @@ from scm.types import (
     PullRequestFile,
     PullRequestState,
     Repository,
+    RepositoryListing,
     RepositoryWebhook,
     RequestOptions,
     ResourceId,
@@ -120,6 +124,16 @@ _TREE_FIELDS = "next,values.path,values.type,values.size,values.attributes,value
 _REPOSITORY_LIST_FIELDS = (
     "next,values.uuid,values.full_name,values.mainbranch.name,values.is_private,values.size,values.description"
 )
+_REPOSITORY_LIST_WORKERS = 5
+
+
+def _unique_repositories(pages: dict[int, list[dict[str, Any]]]) -> dict[str, dict[str, Any]]:
+    # A repository deleted during the listing can move another one onto two pages.
+    values: dict[str, dict[str, Any]] = {}
+    for page in sorted(pages):
+        for value in pages[page]:
+            values.setdefault(value["uuid"], value)
+    return values
 
 
 class BitbucketInstallationProvider:
@@ -220,6 +234,75 @@ class BitbucketInstallationProvider:
         request_options: RequestOptions | None = None,
     ) -> PaginatedActionResult[list[GitRepository]]:
         return self._list_repositories({}, pagination, request_options)
+
+    def list_all_repositories(
+        self,
+        max_pages: int,
+        time_limit: float,
+        request_options: RequestOptions | None = None,
+    ) -> ActionResult[RepositoryListing]:
+        """List the workspace's repositories, reading pages from the newest back.
+
+        Sorted oldest first, a repository created during the listing goes on the last page and the
+        others don't move, so pages can be read in parallel. When a limit stops the listing, it has
+        the first page and the newest pages.
+        """
+        deadline = time.monotonic() + time_limit
+        path = f"/2.0/repositories/{quote(self.workspace, safe='')}"
+
+        def get_page(page: int, fields: str = _REPOSITORY_LIST_FIELDS) -> requests.Response:
+            return self.get(
+                path,
+                params={"sort": "created_on", "fields": fields},
+                pagination={"per_page": MAX_PAGE_SIZE, "cursor": str(page)},
+                request_options=request_options,
+            )
+
+        # Bitbucket counts the repositories only when asked, so ask once.
+        first = get_page(1, f"size,{_REPOSITORY_LIST_FIELDS}")
+        first_raw = first.json()
+        pages = {1: first_raw.get("values", [])}
+        if "size" not in first_raw:
+            raw = first_raw
+            while next_cursor(raw) and len(pages) < max_pages and time.monotonic() < deadline:
+                raw = get_page(len(pages) + 1).json()
+                pages[len(pages) + 1] = raw.get("values", [])
+            return self._repository_listing(pages, truncated=bool(next_cursor(raw)), headers=first.headers)
+
+        page_count = max(1, math.ceil(first_raw["size"] / MAX_PAGE_SIZE))
+        to_read = iter(range(page_count, 1, -1)[: max(0, max_pages - 1)])
+        with ThreadPoolExecutor(max_workers=_REPOSITORY_LIST_WORKERS) as executor:
+            running: dict[Future[requests.Response], int] = {}
+
+            def start_next() -> None:
+                if time.monotonic() < deadline and (page := next(to_read, None)) is not None:
+                    running[executor.submit(get_page, page)] = page
+
+            for _ in range(_REPOSITORY_LIST_WORKERS):
+                start_next()
+            while running:
+                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                for future in done:
+                    pages[running.pop(future)] = future.result().json().get("values", [])
+                    start_next()
+        # A repository deleted during the listing moves the later pages up, which can leave
+        # another one on no page we read.
+        truncated = len(pages) < page_count or len(_unique_repositories(pages)) < first_raw["size"]
+        return self._repository_listing(pages, truncated=truncated, headers=first.headers)
+
+    def _repository_listing(
+        self, pages: dict[int, list[dict[str, Any]]], truncated: bool, headers: Any
+    ) -> ActionResult[RepositoryListing]:
+        values = _unique_repositories(pages)
+        return {
+            "data": {
+                "repositories": [map_repository(value) for value in values.values()],
+                "truncated": truncated,
+            },
+            "type": PROVIDER_TYPE,
+            "raw": {"data": list(values.values()), "headers": dict(headers)},
+            "meta": {},
+        }
 
     def search_repositories(
         self,

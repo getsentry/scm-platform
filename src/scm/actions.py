@@ -118,6 +118,7 @@ from scm.types import (
     Issue,
     IssueState,
     Label,
+    ListAllRepositoriesProtocol,
     ListCheckRunsForRefProtocol,
     ListCheckRunsInCheckSuiteProtocol,
     ListPullRequestReviewsProtocol,
@@ -137,6 +138,7 @@ from scm.types import (
     PullRequestState,
     Reaction,
     ReactionResult,
+    RepositoryListing,
     RepositoryWebhook,
     RequestOptions,
     RequestReviewProtocol,
@@ -228,6 +230,19 @@ def list_repositories(
 ) -> PaginatedActionResult[list[GitRepository]]:
     """List all repositories accessible to the integration."""
     return scm.list_repositories(pagination, request_options)
+
+
+def list_all_repositories(
+    scm: ListAllRepositoriesProtocol,
+    max_pages: int,
+    time_limit: float,
+    request_options: RequestOptions | None = None,
+) -> ActionResult[RepositoryListing]:
+    """List the repositories accessible to the integration, reading at most `max_pages` pages.
+
+    Stops starting requests after `time_limit` seconds. Either limit marks the listing truncated.
+    """
+    return scm.list_all_repositories(max_pages, time_limit, request_options)
 
 
 def search_repositories(
@@ -1312,6 +1327,7 @@ __all__ = (
     "download_workflow_job_log",
     "list_pull_request_reviews",
     "list_repository_user_permissions",
+    "list_all_repositories",
     "list_repositories",
     "list_repository_webhooks",
     "mark_pull_request_as_draft",

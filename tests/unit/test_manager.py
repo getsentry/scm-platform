@@ -9,6 +9,7 @@ from scm.types import (
     GetBranchProtocol,
     GetRepositoryByNameProtocol,
     Installation,
+    ListAllRepositoriesProtocol,
     ListRepositoriesProtocol,
     Repository,
     SearchRepositoriesProtocol,
@@ -171,7 +172,11 @@ class TestMakeInstallationClient:
         )
         assert isinstance(scm, SearchRepositoriesProtocol)
         assert isinstance(scm, GetRepositoryByNameProtocol)
+        assert isinstance(scm, ListAllRepositoriesProtocol)
 
+        listing = actions.list_all_repositories(scm, max_pages=10, time_limit=60)["data"]
+        assert [r["full_name"] for r in listing["repositories"]] == ["test-org/test-repo"]
+        assert listing["truncated"] is False
         assert [r["full_name"] for r in actions.search_repositories(scm, "test-repo")["data"]] == ["test-org/test-repo"]
         assert actions.search_repositories(scm, "missing")["data"] == []
         assert actions.get_repository_by_name(scm, "test-org/other")["data"]["full_name"] == "test-org/other"

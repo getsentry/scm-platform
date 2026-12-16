@@ -387,6 +387,12 @@ class GitRepository(TypedDict):
     topics: list[str]
 
 
+class RepositoryListing(TypedDict):
+    repositories: list[GitRepository]
+    # A page or time limit stopped the listing before it read every page.
+    truncated: bool
+
+
 class GitRef(TypedDict):
     """A git reference (branch pointer)."""
 
@@ -823,6 +829,16 @@ class ListRepositoriesProtocol(Protocol):
         pagination: PaginationParams | None = None,
         request_options: RequestOptions | None = None,
     ) -> PaginatedActionResult[list[GitRepository]]: ...
+
+
+@runtime_checkable
+class ListAllRepositoriesProtocol(Protocol):
+    def list_all_repositories(
+        self,
+        max_pages: int,
+        time_limit: float,
+        request_options: RequestOptions | None = None,
+    ) -> ActionResult[RepositoryListing]: ...
 
 
 @runtime_checkable
@@ -1795,6 +1811,7 @@ ALL_PROTOCOLS = (
     ListRepositoryUserPermissionsProtocol,
     GetFullTreeProtocol,
     GetTreeProtocol,
+    ListAllRepositoriesProtocol,
     ListRepositoriesProtocol,
     ListRepositoryWebhooksProtocol,
     ListCheckRunsInCheckSuiteProtocol,
@@ -1818,6 +1835,7 @@ ALL_PROTOCOLS = (
 
 ALL_INSTALLATION_PROTOCOLS = (
     GetRepositoryByNameProtocol,
+    ListAllRepositoriesProtocol,
     ListRepositoriesProtocol,
     SearchRepositoriesProtocol,
 )
