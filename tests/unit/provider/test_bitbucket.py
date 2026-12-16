@@ -19,10 +19,12 @@ from scm.errors import (
     ResourceConflict,
     ResourceForbidden,
     ResourceNotFound,
+    SCMCodedError,
     StaleBranchHead,
     UnexpectedResponseFormat,
 )
 from scm.facade import Facade
+from scm.providers.bitbucket import provider as bitbucket_provider
 from scm.providers.bitbucket.provider import (
     BitbucketInstallationProvider,
     BitbucketProvider,
@@ -398,10 +400,15 @@ class TestInstallationProvider:
     def names(result: ActionResult[RepositoryListing]) -> list[str]:
         return [repo["full_name"].removeprefix("test-workspace/") for repo in result["data"]["repositories"]]
 
+    @pytest.fixture
+    def one_repo_per_page(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(bitbucket_provider, "MAX_PAGE_SIZE", 1)
+
+    @pytest.mark.usefixtures("one_repo_per_page")
     def test_list_all_repositories(
         self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
     ) -> None:
-        self.repository_pages(client, {1: ["r1"], 2: ["r2"], 3: ["r3"]}, size=250)
+        self.repository_pages(client, {1: ["r1"], 2: ["r2"], 3: ["r3"]}, size=3)
 
         result = installation.list_all_repositories(max_pages=10, time_limit=60)
 
@@ -411,25 +418,39 @@ class TestInstallationProvider:
             (call.kwargs["params"] for call in client.request.call_args_list), key=lambda p: p.get("page", "1")
         )
         assert params == [
-            {"pagelen": "100", "sort": "created_on", "fields": f"size,{REPOSITORY_LIST_FIELDS}"},
-            {"pagelen": "100", "page": "2", "sort": "created_on", "fields": REPOSITORY_LIST_FIELDS},
-            {"pagelen": "100", "page": "3", "sort": "created_on", "fields": REPOSITORY_LIST_FIELDS},
+            {"pagelen": "1", "sort": "created_on", "fields": f"size,{REPOSITORY_LIST_FIELDS}"},
+            {"pagelen": "1", "page": "2", "sort": "created_on", "fields": REPOSITORY_LIST_FIELDS},
+            {"pagelen": "1", "page": "3", "sort": "created_on", "fields": REPOSITORY_LIST_FIELDS},
         ]
 
+    @pytest.mark.usefixtures("one_repo_per_page")
+    def test_list_all_repositories_reads_more_pages_than_workers(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        names = [f"r{page}" for page in range(1, 13)]
+        self.repository_pages(client, {page: [name] for page, name in enumerate(names, start=1)}, size=12)
+
+        result = installation.list_all_repositories(max_pages=20, time_limit=60)
+
+        assert self.names(result) == names
+        assert result["data"]["truncated"] is False
+
+    @pytest.mark.usefixtures("one_repo_per_page")
     def test_list_all_repositories_keeps_the_newest_pages_at_the_page_limit(
         self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
     ) -> None:
-        self.repository_pages(client, {1: ["r1"], 2: ["r2"], 3: ["r3"]}, size=300)
+        self.repository_pages(client, {1: ["r1"], 2: ["r2"], 3: ["r3"]}, size=3)
 
         result = installation.list_all_repositories(max_pages=2, time_limit=60)
 
         assert self.names(result) == ["r1", "r3"]
         assert result["data"]["truncated"] is True
 
+    @pytest.mark.usefixtures("one_repo_per_page")
     def test_list_all_repositories_stops_at_the_time_limit(
         self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
     ) -> None:
-        self.repository_pages(client, {1: ["r1"], 2: ["r2"]}, size=200)
+        self.repository_pages(client, {1: ["r1"], 2: ["r2"]}, size=2)
 
         result = installation.list_all_repositories(max_pages=10, time_limit=0)
 
@@ -437,14 +458,50 @@ class TestInstallationProvider:
         assert result["data"]["truncated"] is True
         assert client.request.call_count == 1
 
-    def test_list_all_repositories_keeps_one_of_a_repository_on_two_pages(
-        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    @pytest.mark.usefixtures("one_repo_per_page")
+    def test_list_all_repositories_keeps_pages_running_at_the_time_limit(
+        self,
+        installation: BitbucketInstallationProvider,
+        client: unittest.mock.MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        self.repository_pages(client, {1: ["r1", "r2"], 2: ["r2", "r3"]}, size=200)
+        names = [f"r{page}" for page in range(1, 9)]
+        self.repository_pages(client, {page: [name] for page, name in enumerate(names, start=1)}, size=8)
+        # The deadline passes after the first five pages start.
+        clock = iter([0.0] * 6)
+        monkeypatch.setattr(bitbucket_provider.time, "monotonic", lambda: next(clock, 100.0))
 
         result = installation.list_all_repositories(max_pages=10, time_limit=60)
 
-        assert self.names(result) == ["r1", "r2", "r3"]
+        assert self.names(result) == ["r1", "r4", "r5", "r6", "r7", "r8"]
+        assert result["data"]["truncated"] is True
+
+    @pytest.mark.usefixtures("one_repo_per_page")
+    def test_list_all_repositories_truncated_when_a_repository_is_missing(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        # A deletion moved the pages mid-listing: r3 is on no page read, and r4 is on two.
+        self.repository_pages(client, {1: ["r1"], 2: ["r2"], 3: ["r4"], 4: ["r4"]}, size=4)
+
+        result = installation.list_all_repositories(max_pages=10, time_limit=60)
+
+        assert self.names(result) == ["r1", "r2", "r4"]
+        assert result["data"]["truncated"] is True
+
+    @pytest.mark.usefixtures("one_repo_per_page")
+    def test_list_all_repositories_raises_when_a_page_fails(
+        self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        def respond(**kwargs: Any) -> requests.Response:
+            page = int(kwargs["params"].get("page", "1"))
+            if page == 4:
+                return json_response({"error": {"message": "Server error"}}, status=500)
+            return json_response({"values": [], "size": 8})
+
+        client.request.side_effect = respond
+
+        with pytest.raises(SCMCodedError):
+            installation.list_all_repositories(max_pages=10, time_limit=60)
 
     def test_list_all_repositories_without_a_count_follows_next(
         self, installation: BitbucketInstallationProvider, client: unittest.mock.MagicMock

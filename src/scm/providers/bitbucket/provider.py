@@ -1,6 +1,5 @@
 import base64
 import binascii
-import contextvars
 import hashlib
 import json
 import math
@@ -125,8 +124,16 @@ _TREE_FIELDS = "next,values.path,values.type,values.size,values.attributes,value
 _REPOSITORY_LIST_FIELDS = (
     "next,values.uuid,values.full_name,values.mainbranch.name,values.is_private,values.size,values.description"
 )
-# Webhook creation uses the same rate limit, so keep this small.
 _REPOSITORY_LIST_WORKERS = 5
+
+
+def _unique_repositories(pages: dict[int, list[dict[str, Any]]]) -> dict[str, dict[str, Any]]:
+    # A repository deleted during the listing can move another one onto two pages.
+    values: dict[str, dict[str, Any]] = {}
+    for page in sorted(pages):
+        for value in pages[page]:
+            values.setdefault(value["uuid"], value)
+    return values
 
 
 class BitbucketInstallationProvider:
@@ -237,8 +244,8 @@ class BitbucketInstallationProvider:
         """List the workspace's repositories, reading pages from the newest back.
 
         Sorted oldest first, a repository created during the listing goes on the last page and the
-        others don't move, so pages can be read in parallel. When a limit stops the listing, the
-        newest repositories are the ones it has.
+        others don't move, so pages can be read in parallel. When a limit stops the listing, it has
+        the first page and the newest pages.
         """
         deadline = time.monotonic() + time_limit
         path = f"/2.0/repositories/{quote(self.workspace, safe='')}"
@@ -269,7 +276,7 @@ class BitbucketInstallationProvider:
 
             def start_next() -> None:
                 if time.monotonic() < deadline and (page := next(to_read, None)) is not None:
-                    running[executor.submit(contextvars.copy_context().run, get_page, page)] = page
+                    running[executor.submit(get_page, page)] = page
 
             for _ in range(_REPOSITORY_LIST_WORKERS):
                 start_next()
@@ -278,17 +285,15 @@ class BitbucketInstallationProvider:
                 for future in done:
                     pages[running.pop(future)] = future.result().json().get("values", [])
                     start_next()
-        return self._repository_listing(pages, truncated=len(pages) < page_count, headers=first.headers)
+        # A repository deleted during the listing moves the later pages up, which can leave
+        # another one on no page we read.
+        truncated = len(pages) < page_count or len(_unique_repositories(pages)) < first_raw["size"]
+        return self._repository_listing(pages, truncated=truncated, headers=first.headers)
 
     def _repository_listing(
         self, pages: dict[int, list[dict[str, Any]]], truncated: bool, headers: Any
     ) -> ActionResult[RepositoryListing]:
-        # Repositories created or deleted during the listing move the later pages, so one can
-        # be on two pages.
-        values: dict[str, dict[str, Any]] = {}
-        for page in sorted(pages):
-            for value in pages[page]:
-                values.setdefault(value["uuid"], value)
+        values = _unique_repositories(pages)
         return {
             "data": {
                 "repositories": [map_repository(value) for value in values.values()],

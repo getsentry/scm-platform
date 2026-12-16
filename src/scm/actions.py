@@ -1327,6 +1327,7 @@ __all__ = (
     "download_workflow_job_log",
     "list_pull_request_reviews",
     "list_repository_user_permissions",
+    "list_all_repositories",
     "list_repositories",
     "list_repository_webhooks",
     "mark_pull_request_as_draft",
