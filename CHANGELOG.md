@@ -1,4 +1,10 @@
 # Changelog
+## 4.7.0
+
+### New Features ✨
+
+- (bitbucket) List all repositories in parallel by @wedamija in [#208](https://github.com/getsentry/scm-platform/pull/208)
+
 ## 4.6.0
 
 ### New Features ✨
