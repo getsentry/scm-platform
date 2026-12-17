@@ -42,7 +42,7 @@ Commands:
     get-readme --ref <ref>
     get-pull-request-template --ref <ref>
     get-file-url <path> <sha> [--start-line <n>] [--end-line <n>]
-    compare-commits <start_sha> <end_sha> [--include-behind]
+    compare-commits <start_sha> <end_sha> [--include-behind] [--no-diff]
     create-commit <branch> <parent_sha> <message>
         [--create <filename>=<content> ...]
         [--update <filename>=<content> ...]
@@ -329,6 +329,7 @@ def main():
     p.add_argument("start_sha")
     p.add_argument("end_sha")
     p.add_argument("--include-behind", action="store_true", dest="include_behind")
+    p.add_argument("--no-diff", action="store_false", dest="include_diff")
 
     p = sub.add_parser("create-commit")
     p.add_argument("branch")
@@ -541,7 +542,14 @@ def main():
 
     elif args.command == "compare-commits":
         assert isinstance(scm, CompareCommitsProtocol)
-        dump(scm.compare_commits(args.start_sha, args.end_sha, include_behind=args.include_behind))
+        dump(
+            scm.compare_commits(
+                args.start_sha,
+                args.end_sha,
+                include_behind=args.include_behind,
+                include_diff=args.include_diff,
+            )
+        )
 
     elif args.command == "create-commit":
         assert isinstance(scm, CreateCommitProtocol)

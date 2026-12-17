@@ -13702,6 +13702,22 @@ def test_compare_commits_paginates_the_forward_call_without_include_behind(clien
     assert client.request.call_args.kwargs["params"]["page"] == "2"
 
 
+def test_compare_commits_still_returns_the_diff_without_include_diff(client, provider: GitLabProvider):
+    diff = {
+        "old_path": "a.py",
+        "new_path": "a.py",
+        "new_file": False,
+        "renamed_file": False,
+        "deleted_file": False,
+        "diff": "@@ -1 +1 @@\n-old\n+new\n",
+    }
+    client.request.side_effect = [_make_mock_response({**_make_gitlab_compare(1), "diffs": [diff]})]
+
+    result = provider.compare_commits("a", "b", include_diff=False)
+
+    assert [f["filename"] for f in result["data"]["diff"]] == ["a.py"]
+
+
 def test_create_commit_with_expected_head_sha_commits_when_branch_head_matches(client, provider: GitLabProvider):
     client.request.side_effect = [
         _make_mock_response({"name": "topic", "commit": {"id": "parent"}}),

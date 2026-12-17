@@ -1428,6 +1428,7 @@ class BaseTestProvider(Provider):
         request_options: RequestOptions | None = None,
         *,
         include_behind: bool = False,
+        include_diff: bool = True,
     ) -> PaginatedActionResult[CommitComparison]:
         inner = self.get_commit("abc123")
         return PaginatedActionResult(

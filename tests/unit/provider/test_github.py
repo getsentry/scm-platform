@@ -3699,6 +3699,18 @@ def test_compare_commits_counts_survive_pagination_because_github_reports_them()
     assert len(result["data"]["commits"]) == 1
 
 
+def test_compare_commits_still_returns_the_diff_without_include_diff() -> None:
+    provider, client = make_provider()
+    client.queue("get", FakeResponse(make_github_commit_comparison()))
+    client.queue("get", FakeResponse(make_github_commit_comparison()))
+    expected = provider.compare_commits("aaa", "bbb")["data"]
+
+    result = provider.compare_commits("aaa", "bbb", include_diff=False)
+
+    assert expected["diff"]
+    assert result["data"] == expected
+
+
 def test_get_commit_maps_account_logins() -> None:
     provider, client = make_provider()
     client.queue("get", FakeResponse(make_github_commit(author_login="getsantry[bot]")))

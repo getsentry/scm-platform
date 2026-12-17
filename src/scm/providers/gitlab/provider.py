@@ -1019,6 +1019,7 @@ class GitLabProvider:
         request_options: RequestOptions | None = None,
         *,
         include_behind: bool = False,
+        include_diff: bool = True,
     ) -> PaginatedActionResult[CommitComparison]:
         """Compare two commits against their merge base.
 
@@ -1044,6 +1045,8 @@ class GitLabProvider:
         response (currently unmapped) marks a comparison that gave up early.
         Callers that must distinguish "not behind" from "too far behind to
         count" cannot do so from this response alone.
+
+        ``include_diff`` is a no-op: GitLab returns the diff in the same response.
         """
         if include_behind and pagination is not None:
             raise ResourceBadRequest(

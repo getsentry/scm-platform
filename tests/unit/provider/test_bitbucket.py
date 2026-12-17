@@ -1192,6 +1192,35 @@ class TestCompareCommits:
 
         assert client.request.call_args_list[0].kwargs["params"]["pagelen"] == "100"
 
+    def test_page_without_diff_is_one_request(
+        self, provider: BitbucketProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        page = recorded("compare_commits")
+        client.request.side_effect = [page]
+
+        result = provider.compare_commits(
+            BRANCH_SHA,
+            HEAD_SHA,
+            pagination={"per_page": 100},
+            request_options={"timeout": 5.0},
+            include_diff=False,
+        )
+
+        assert request_kwargs(client)["timeout"] == 5.0
+        assert request_kwargs(client)["params"] == {"include": HEAD_SHA, "exclude": BRANCH_SHA, "pagelen": "100"}
+        assert [c["id"] for c in result["data"]["commits"]] == [HEAD_SHA, COMMIT_SHA]
+        assert result["data"]["diff"] == []
+        assert result["raw"]["data"] == page.json()
+
+    def test_without_diff_still_counts_behind(
+        self, provider: BitbucketProvider, client: unittest.mock.MagicMock
+    ) -> None:
+        client.request.side_effect = [recorded("compare_commits"), recorded("compare_behind")]
+
+        result = provider.compare_commits(BRANCH_SHA, HEAD_SHA, include_diff=False)
+
+        assert (result["data"]["ahead_by"], result["data"]["behind_by"]) == (2, 1)
+
     def test_include_behind_with_pagination(self, provider: BitbucketProvider) -> None:
         with pytest.raises(ResourceBadRequest):
             provider.compare_commits(BRANCH_SHA, HEAD_SHA, pagination={"per_page": 1}, include_behind=True)
