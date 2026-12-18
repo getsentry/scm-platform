@@ -1,4 +1,10 @@
 # Changelog
+## 4.8.0
+
+### New Features ✨
+
+- Let compare_commits skip the diff by @giovanni-guidini in [#209](https://github.com/getsentry/scm-platform/pull/209)
+
 ## 4.7.0
 
 ### New Features ✨
